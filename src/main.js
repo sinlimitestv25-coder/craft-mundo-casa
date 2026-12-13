@@ -952,7 +952,7 @@ function saveUsers() {
   memUsers = users;
   try { localStorage.setItem(LS_KEY, JSON.stringify(users)); storageOk = true; } catch (e) { storageOk = false; }
 }
-let current = -1, creating = -1, confirmDel = -1, newSkin = SKIN_KEYS[0], idle = true;
+let current = -1, creating = -1, editing = -1, confirmDel = -1, newSkin = SKIN_KEYS[0], idle = true;
 const profilesEl = document.getElementById('profiles');
 const cardsEl = document.getElementById('cards');
 const noteEl = document.getElementById('pnote');
@@ -1003,7 +1003,7 @@ function selectUser(i) {
 }
 function switchUser() {
   saveCurrent();
-  current = -1; idle = true; creating = -1; confirmDel = -1;
+  current = -1; idle = true; creating = -1; editing = -1; confirmDel = -1;
   mining = false;
   for (const k in keys) keys[k] = false;
   fallback = false; document.body.classList.remove('fb');
@@ -1031,39 +1031,55 @@ function renderProfiles() {
   let focusInput = null;
   users.forEach((u, i) => {
     const card = el('div', 'ucard' + (u ? '' : ' empty'));
-    if (!u && creating === i) {
+    if ((!u && creating === i) || (u && editing === i)) {
+      const isEdit = !!u;
       card.classList.remove('empty');
+      let skinSel = isEdit ? (SKINS[u.skin] ? u.skin : SKIN_KEYS[0]) : newSkin;
       const inp = el('input');
       inp.type = 'text'; inp.maxLength = 14; inp.placeholder = 'Tu alias'; inp.autocomplete = 'off';
+      if (isEdit) inp.value = u.name;
       const cols = el('div', 'cols');
-      const skName = el('div', 'sm', SKINS[newSkin].name);
+      const skName = el('div', 'sm', SKINS[skinSel].name);
       SKIN_KEYS.forEach((k) => {
-        const b = el('button', k === newSkin ? 'sel' : '');
+        const b = el('button', k === skinSel ? 'sel' : '');
         b.style.background = skinGradient(k);
         b.title = SKINS[k].name;
-        b.addEventListener('click', (e) => { e.stopPropagation(); newSkin = k; skName.textContent = SKINS[k].name; cols.querySelectorAll('button').forEach((x) => x.classList.remove('sel')); b.classList.add('sel'); });
+        b.addEventListener('click', (e) => {
+          e.stopPropagation();
+          skinSel = k; if (!isEdit) newSkin = k;
+          skName.textContent = SKINS[k].name;
+          cols.querySelectorAll('button').forEach((x) => x.classList.remove('sel'));
+          b.classList.add('sel');
+        });
         cols.appendChild(b);
       });
       const ok = () => {
         const name = inp.value.trim().slice(0, 14);
         if (!name) { inp.classList.add('bad'); inp.focus(); return; }
-        users[i] = { name, skin: newSkin, hp: MAX_HP, inv: {}, palo: 0, hasAxe: false, hasPick: false, sel: 0, updated: Date.now() };
-        saveUsers();
-        creating = -1;
-        selectUser(i);
+        if (isEdit) {
+          u.name = name; u.skin = skinSel; u.updated = Date.now();
+          saveUsers();
+          editing = -1;
+          renderProfiles();
+        } else {
+          users[i] = { name, skin: skinSel, hp: MAX_HP, inv: {}, palo: 0, hasAxe: false, hasPick: false, sel: 0, updated: Date.now() };
+          saveUsers();
+          creating = -1;
+          selectUser(i);
+        }
       };
       inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') ok(); });
       const btns = el('div', 'btns');
-      const bOk = el('button', 'act', 'Crear');
+      const bOk = el('button', 'act', isEdit ? 'Guardar' : 'Crear');
       bOk.addEventListener('click', (e) => { e.stopPropagation(); ok(); });
       const bNo = el('button', 'act gray', 'Cancelar');
-      bNo.addEventListener('click', (e) => { e.stopPropagation(); creating = -1; renderProfiles(); });
+      bNo.addEventListener('click', (e) => { e.stopPropagation(); creating = -1; editing = -1; renderProfiles(); });
       btns.append(bOk, bNo);
-      card.append(el('div', 'sm', 'Nuevo usuario'), inp, cols, skName, btns);
+      card.append(el('div', 'sm', isEdit ? 'Editar usuario' : 'Nuevo usuario'), inp, cols, skName, btns);
       focusInput = inp;
     } else if (!u) {
       card.append(el('div', 'plus', '+'), el('div', 'nm', 'Nuevo usuario'));
-      card.addEventListener('click', () => { creating = i; confirmDel = -1; newSkin = SKIN_KEYS[i % SKIN_KEYS.length]; renderProfiles(); });
+      card.addEventListener('click', () => { creating = i; editing = -1; confirmDel = -1; newSkin = SKIN_KEYS[i % SKIN_KEYS.length]; renderProfiles(); });
     } else if (confirmDel === i) {
       card.append(el('div', 'nm', '¿Borrar a ' + u.name + '?'), el('div', 'sm', 'Se pierde su progreso'));
       const btns = el('div', 'btns');
@@ -1075,9 +1091,13 @@ function renderProfiles() {
       card.appendChild(btns);
     } else {
       const av = el('div', 'av'); av.style.background = skinGradient(SKINS[u.skin] ? u.skin : SKIN_KEYS[0]);
+      const links = el('div', 'links');
+      const edit = el('button', 'edit', 'Editar');
+      edit.addEventListener('click', (e) => { e.stopPropagation(); editing = i; creating = -1; confirmDel = -1; renderProfiles(); });
       const del = el('button', 'del', 'Borrar');
-      del.addEventListener('click', (e) => { e.stopPropagation(); confirmDel = i; creating = -1; renderProfiles(); });
-      card.append(av, el('div', 'nm', u.name), el('div', 'sm', summary(u)), del);
+      del.addEventListener('click', (e) => { e.stopPropagation(); confirmDel = i; creating = -1; editing = -1; renderProfiles(); });
+      links.append(edit, del);
+      card.append(av, el('div', 'nm', u.name), el('div', 'sm', summary(u)), links);
       card.addEventListener('click', () => selectUser(i));
     }
     cardsEl.appendChild(card);
