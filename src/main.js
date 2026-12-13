@@ -342,6 +342,8 @@ const IRON_MAX = 15, THOR_FLY = 4, THOR_CD = 6;
 let ifly = false, ironEnergy = IRON_MAX, thorFlyT = 0, thorCd = 0, rope = null, ham = null, tiltS = 0;
 const power2El = document.getElementById('power2');
 const power2Fill = power2El.querySelector('i');
+const RAY_TIME = 10;
+let rayT = 0, rayAcc = 0;
 let curSkin = 'rojo', powerCd = 0, powerMax = 1, shieldT = 0, beamT = 0;
 const powerEl = document.getElementById('power');
 const powerFill = powerEl.querySelector('i');
@@ -352,7 +354,7 @@ function refreshPower() {
   powerEl.querySelector('.nm').textContent = pw.name;
   powerEl.querySelector('.ds').textContent = pw.passive ? pw.desc : 'Tecla E';
   powerEl.classList.toggle('passive', !!pw.passive);
-  powerCd = 0; shieldT = 0;
+  powerCd = 0; shieldT = 0; rayT = 0;
   ifly = false; thorFlyT = 0; thorCd = 0; rope = null; ham = null;
   const p2 = POWERS2[curSkin];
   power2El.style.display = p2 ? 'flex' : 'none';
@@ -742,8 +744,12 @@ function usePower() {
   if (!pw || pw.passive || !active() || deadT > 0 || powerCd > 0 || flying || driving) return;
   if (curSkin === 'thor' && ham) return;
   const eye = [P.x, P.y + EYE, P.z], d = lookDir();
-  if (curSkin === 'rojo' || curSkin === 'spider') {
-    const range = curSkin === 'rojo' ? 25 : 18;
+  if (curSkin === 'rojo') {   // rayo sostenido: dura 10 s o hasta que vuelvas a tocar
+    if (rayT > 0) { rayT = 0; powerCd = powerMax = pw.cd; } else { rayT = RAY_TIME; rayAcc = 0; }
+    return;
+  }
+  if (curSkin === 'spider') {
+    const range = 18;
     const tb = raycast(eye, d, range);
     const limit = tb ? tb.dist : range;
     let hit = null, hd = Infinity;
@@ -859,6 +865,9 @@ function swingStart() {
   const ax = eye[0] + d[0] * h.dist, ay = eye[1] + d[1] * h.dist, az = eye[2] + d[2] * h.dist;
   rope = { ax, ay, az, cell: h.pos, L: Math.max(3, Math.hypot(ax - P.x, ay - (P.y + 1), az - P.z)) };
   P.ex = P.ez = 0;
+  // tirón inmediato hacia el punto (sin esperar a que se balancee)
+  const dd = Math.hypot(ax - P.x, ay - (P.y + 1), az - P.z) || 1;
+  P.vx = (ax - P.x) / dd * 14; P.vy = (ay - (P.y + 1)) / dd * 14 + 2; P.vz = (az - P.z) / dd * 14;
 }
 function swingEnd() {
   if (!rope) return;
@@ -866,11 +875,21 @@ function swingEnd() {
   rope = null;
 }
 function swingStep(dt) {
+  if (!rope) return;
   const f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), r = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
   const sy = Math.sin(yaw), cy = Math.cos(yaw);
   let vx = P.vx + (-sy * f + cy * r) * 9 * dt;
   let vz = P.vz + (-cy * f - sy * r) * 9 * dt;
-  let vy = P.vy - 22 * dt;
+  let vy = P.vy - 6 * dt;
+  // la telaraña te jala fuerte hacia el punto mientras mantienes apretado
+  {
+    const tx = rope.ax - P.x, ty = rope.ay - (P.y + 1), tz = rope.az - P.z, td = Math.hypot(tx, ty, tz) || 1;
+    if (td < 3.2) { swingEnd(); return; }   // llegaste: sigues volando con el impulso
+    vx += tx / td * 85 * dt; vy += ty / td * 85 * dt; vz += tz / td * 85 * dt;
+    const sp = Math.hypot(vx, vy, vz);
+    if (sp > 30) { vx *= 30 / sp; vy *= 30 / sp; vz *= 30 / sp; }
+    rope.L = Math.min(rope.L, td + 0.3);
+  }
   let nx = P.x + vx * dt, ny = P.y + vy * dt, nz = P.z + vz * dt;
   const dx = rope.ax - nx, dy = rope.ay - (ny + 1), dz = rope.az - nz, dist = Math.hypot(dx, dy, dz);
   if (dist > rope.L) {
@@ -900,7 +919,29 @@ function secondaryDown() {
 function secondaryUp() { if (curSkin === 'spider') swingEnd(); }
 power2El.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); try { power2El.setPointerCapture(e.pointerId); } catch (_) { /* nada */ } secondaryDown(); });
 ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((ev) => power2El.addEventListener(ev, secondaryUp));
+function updateRay(dt) {
+  if (rayT <= 0) return;
+  if (flying || driving || deadT > 0) { rayT = 0; powerCd = powerMax = POWERS.rojo.cd; return; }
+  if (!active()) return;
+  rayT -= dt;
+  const eye = [P.x, P.y + EYE, P.z], d = lookDir(), range = 25;
+  const tb = raycast(eye, d, range);
+  const limit = tb ? tb.dist : range;
+  let hit = null, hd = Infinity;
+  for (const m of monsters) {
+    const t = rayBox(eye, d, [m.x - 0.55, m.y - 0.1, m.z - 0.55], [m.x + 0.55, m.y + MH + 0.1, m.z + 0.55]);
+    if (t !== null && t < limit && t < hd) { hd = t; hit = m; }
+  }
+  const len = hit ? hd : limit;
+  const from = third ? [P.x + d[0] * 0.5, P.y + 1.25, P.z + d[2] * 0.5] : [eye[0] + d[0] * 0.6, eye[1] - 0.3 + d[1] * 0.6, eye[2] + d[2] * 0.6];
+  shootBeam(from, [eye[0] + d[0] * len, eye[1] + d[1] * len, eye[2] + d[2] * len], 0x7fe9ff, 0.14 + 0.04 * Math.sin(performance.now() / 40));
+  beamT = 0.12;
+  rayAcc += dt;
+  if (hit && rayAcc >= 0.4) { rayAcc = 0; hitMonster(hit, hit.x - P.x, hit.z - P.z, 1); }
+  if (rayT <= 0) { rayT = 0; powerCd = powerMax = POWERS.rojo.cd; }
+}
 function updateHero(dt, now) {
+  updateRay(dt);
   if (rope && (!active() || deadT > 0 || !get(rope.cell[0], rope.cell[1], rope.cell[2]))) swingEnd();
   if (ifly) {
   }
@@ -1671,8 +1712,9 @@ function frame(now) {
   if (mapOpen) drawMap();
   powerCd = Math.max(0, powerCd - dt);
   shieldT = Math.max(0, shieldT - dt);
-  powerFill.style.width = (POWERS[curSkin].passive ? 0 : (powerCd / powerMax) * 100) + '%';
+  powerFill.style.width = (POWERS[curSkin].passive ? 0 : rayT > 0 ? (1 - rayT / RAY_TIME) * 100 : (powerCd / powerMax) * 100) + '%';
   powerEl.classList.toggle('ready', !POWERS[curSkin].passive && powerCd <= 0);
+  if (curSkin === 'rojo') powerEl.querySelector('.nm').textContent = rayT > 0 ? 'Apagar rayo' : 'Rayo';
   if (beamT > 0) { beamT -= dt; if (beamT <= 0) beamM.visible = false; }
   shieldM.visible = shieldT > 0 && third;
   if (shieldM.visible) { shieldM.position.set(P.x, P.y + 0.9, P.z); shieldM.scale.set(0.9, 1.25, 0.9); shieldM.material.opacity = 0.2 + 0.08 * Math.sin(now / 90); }
