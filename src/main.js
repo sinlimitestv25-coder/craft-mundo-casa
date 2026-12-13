@@ -1,6 +1,6 @@
 import {
   Scene, PerspectiveCamera, WebGLRenderer, Color, Fog, BufferGeometry, BufferAttribute,
-  Mesh, MeshBasicMaterial, LineSegments, LineBasicMaterial, EdgesGeometry, BoxGeometry, Group,
+  Mesh, MeshBasicMaterial, LineSegments, LineBasicMaterial, EdgesGeometry, BoxGeometry, Group, Sprite, SpriteMaterial, CanvasTexture,
 } from 'three';
 
 /* ---------- Config ---------- */
@@ -190,9 +190,9 @@ function part(w, h, d, color, x, y, z, pivotTop = false) {
   return m;
 }
 const head = part(0.5, 0.5, 0.5, 0xf0c39a, 0, 1.55, 0);
-part(0.5, 0.14, 0.52, 0x5a3a1e, 0, 1.78, 0.0);                // pelo
-part(0.08, 0.08, 0.02, 0x222222, -0.12, 1.58, -0.255);          // ojos
-part(0.08, 0.08, 0.02, 0x222222, 0.12, 1.58, -0.255);
+const hair = part(0.5, 0.14, 0.52, 0x5a3a1e, 0, 1.78, 0.0);                // pelo / casco
+const eyeL = part(0.08, 0.08, 0.02, 0x222222, -0.12, 1.58, -0.255);          // ojos
+const eyeR = part(0.08, 0.08, 0.02, 0x222222, 0.12, 1.58, -0.255);
 const torso = part(0.5, 0.7, 0.28, 0x3b82c4, 0, 0.95, 0);                   // torso
 const armL = part(0.2, 0.7, 0.22, 0x3b82c4, -0.36, 1.3, 0, true);
 const armR = part(0.2, 0.7, 0.22, 0x3b82c4, 0.36, 1.3, 0, true);
@@ -219,7 +219,7 @@ function makePick() {
   g.add(handle, head, tipA, tipB);
   return g;
 }
-let axe3, handAxe, pick3, handPick, handSleeve;
+let axe3, handAxe, pick3, handPick, handSleeve, handSkin;
 {
   axe3 = makeAxe();
   axe3.scale.setScalar(0.9);
@@ -240,15 +240,15 @@ const hand = new Group();
 {
   handSleeve = new Mesh(new BoxGeometry(0.17, 0.17, 0.5), new MeshBasicMaterial({ color: 0x3b82c4 }));
   handSleeve.position.set(0, 0, -0.25);
-  const skin = new Mesh(new BoxGeometry(0.17, 0.17, 0.2), new MeshBasicMaterial({ color: 0xf0c39a }));
-  skin.position.set(0, 0, -0.6);
+  handSkin = new Mesh(new BoxGeometry(0.17, 0.17, 0.2), new MeshBasicMaterial({ color: 0xf0c39a }));
+  handSkin.position.set(0, 0, -0.6);
   handAxe = makeAxe();
   handAxe.position.set(0, 0.03, -0.62);
   handAxe.rotation.set(0.2, 0, 0);
   handPick = makePick();
   handPick.position.set(0, 0.03, -0.62);
   handPick.rotation.set(0.2, 0, 0);
-  hand.add(handSleeve, skin, handAxe, handPick);
+  hand.add(handSleeve, handSkin, handAxe, handPick);
 }
 hand.scale.setScalar(0.72);
 handScene.add(hand);
@@ -261,6 +261,47 @@ crack.visible = false;
 scene.add(crack);
 const legL = part(0.24, 0.6, 0.26, 0x2d3a8c, -0.13, 0.6, 0, true);
 const legR = part(0.24, 0.6, 0.26, 0x2d3a8c, 0.13, 0.6, 0, true);
+
+/* ---------- Armaduras (inspiradas en superhéroes, sin logos) ---------- */
+const SKINS = {
+  rojo:    { name: 'Rojo y Oro',     head: 0xc4282d, hair: 0xc4282d, eyes: 0xffffff, torso: 0xc4282d, arm: 0xc4282d, glove: 0xe5b92e, leg: 0xc4282d, boot: 0xe5b92e, plate: 0xe5b92e, glow: 0x7fe9ff },
+  verde:   { name: 'Gigante Verde',  head: 0x5db346, hair: 0x23301a, eyes: 0x16260f, torso: 0x5db346, arm: 0x5db346, glove: 0x5db346, leg: 0x6b3f8f, boot: 0x5db346 },
+  capitan: { name: 'Azul y Rojo',    head: 0xf0c39a, hair: 0x2b4f9c, eyes: 0x222222, torso: 0x2b4f9c, arm: 0x2b4f9c, glove: 0xc4282d, leg: 0x2b4f9c, boot: 0xc4282d, belt: true },
+  spider:  { name: 'Trepamuros',     head: 0xc4282d, hair: 0xc4282d, eyes: 0xffffff, torso: 0xc4282d, arm: 0xc4282d, glove: 0xc4282d, leg: 0x2b4f9c, boot: 0xc4282d, web: true, bigEyes: true },
+};
+const SKIN_KEYS = Object.keys(SKINS);
+const plate = part(0.4, 0.32, 0.02, 0xe5b92e, 0, 1.54, -0.2515);
+const glow = part(0.16, 0.16, 0.02, 0x7fe9ff, 0, 1.1, -0.145);
+const beltRed = part(0.52, 0.09, 0.3, 0xc4282d, 0, 0.66, 0);
+const beltWhite = part(0.52, 0.09, 0.3, 0xf2f2f2, 0, 0.76, 0);
+const webV = part(0.04, 0.5, 0.01, 0x2a0a0a, 0, 0.98, -0.145);
+const webH = part(0.4, 0.04, 0.01, 0x2a0a0a, 0, 1.05, -0.145);
+function limbCap(parent, w, h, d, y) {
+  const m = new Mesh(new BoxGeometry(w, h, d), new MeshBasicMaterial({ color: 0xffffff }));
+  m.position.y = y;
+  parent.add(m);
+  return m;
+}
+const gloves = [limbCap(armL, 0.22, 0.2, 0.24, -0.6), limbCap(armR, 0.22, 0.2, 0.24, -0.6)];
+const boots = [limbCap(legL, 0.26, 0.2, 0.3, -0.5), limbCap(legR, 0.26, 0.2, 0.3, -0.5)];
+function applySkin(key) {
+  const k = SKINS[key];
+  head.material.color.setHex(k.head);
+  hair.material.color.setHex(k.hair);
+  [eyeL, eyeR].forEach((e) => { e.material.color.setHex(k.eyes); e.scale.set(k.bigEyes ? 1.7 : 1, k.bigEyes ? 1.9 : 1, 1); });
+  torso.material.color.setHex(k.torso);
+  armL.material.color.setHex(k.arm); armR.material.color.setHex(k.arm);
+  legL.material.color.setHex(k.leg); legR.material.color.setHex(k.leg);
+  gloves.forEach((g) => g.material.color.setHex(k.glove));
+  boots.forEach((g) => g.material.color.setHex(k.boot));
+  plate.visible = !!k.plate; if (k.plate) plate.material.color.setHex(k.plate);
+  glow.visible = !!k.glow; if (k.glow) glow.material.color.setHex(k.glow);
+  beltRed.visible = beltWhite.visible = !!k.belt;
+  webV.visible = webH.visible = !!k.web;
+  handSleeve.material.color.setHex(k.arm);
+  handSkin.material.color.setHex(k.glove);
+}
+applySkin('rojo');
 model.visible = false;
 scene.add(model);
 
@@ -405,6 +446,55 @@ function placeBlock() {
 const monsters = [];
 const MW = 0.35, MH = 1.7, MAX_MONSTERS = 4, HIT_REACH = 3.6;
 let spawnT = 0, attackCd = 0, clickPending = false;
+
+/* ---------- Vida del jugador ---------- */
+const MAX_HP = 10;
+let hp = MAX_HP, regenT = 0, hurtT = 0, invuln = 0, deadT = 0;
+const heartsEl = document.getElementById('hearts');
+const hurtEl = document.getElementById('hurt');
+const deadEl = document.getElementById('dead');
+const heartSpans = [];
+for (let i = 0; i < MAX_HP; i++) { const sp = document.createElement('span'); sp.textContent = '\u2665'; heartsEl.appendChild(sp); heartSpans.push(sp); }
+function updateHearts() { heartSpans.forEach((sp, i) => sp.classList.toggle('e', i >= hp)); }
+function damagePlayer(n) {
+  if (invuln > 0 || deadT > 0) return;
+  hp = Math.max(0, hp - n); regenT = 0; hurtT = 0.5;
+  updateHearts();
+  if (hp <= 0) { deadT = 2.2; deadEl.style.display = 'flex'; mining = false; }
+}
+function respawn() {
+  hp = MAX_HP; invuln = 2; deadT = 0; regenT = 0;
+  deadEl.style.display = 'none';
+  P.x = W / 2 + 0.5; P.z = D / 2 + 0.5; P.vx = P.vy = P.vz = 0;
+  let y = H - 1;
+  while (y > 0 && !get(Math.floor(P.x), y, Math.floor(P.z))) y--;
+  P.y = y + 1.01;
+  for (const m of monsters.slice()) if (Math.hypot(m.x - P.x, m.z - P.z) < 14) removeMonster(m);
+  updateHearts();
+}
+function drawHearts(m) {
+  const c = m.cv.getContext('2d');
+  c.clearRect(0, 0, 128, 32);
+  for (let i = 0; i < m.max; i++) {
+    const cx = 16 + i * 32, cy = 15, s = 9;
+    c.fillStyle = i < m.hp ? '#e0303a' : '#3a2a2a';
+    c.strokeStyle = '#000'; c.lineWidth = 2;
+    c.beginPath();
+    c.moveTo(cx, cy + s);
+    c.bezierCurveTo(cx + s * 1.5, cy + s * 0.1, cx + s * 0.9, cy - s * 0.9, cx, cy - s * 0.25);
+    c.bezierCurveTo(cx - s * 0.9, cy - s * 0.9, cx - s * 1.5, cy + s * 0.1, cx, cy + s);
+    c.fill(); c.stroke();
+  }
+  m.tex.needsUpdate = true;
+}
+function removeMonster(m) {
+  scene.remove(m.g);
+  m.parts.forEach((p) => { p.geometry.dispose(); p.material.dispose(); });
+  m.sp.material.dispose(); m.tex.dispose();
+  const k = monsters.indexOf(m);
+  if (k >= 0) monsters.splice(k, 1);
+}
+
 function makeMonster(x, y, z) {
   const g = new Group();
   const parts = [];
@@ -425,8 +515,15 @@ function makeMonster(x, y, z) {
   add(0.2, 0.7, 0.22, 0x5aa84a, 0.36, 1.3, 0, true).rotation.x = 1.4;
   const legL = add(0.24, 0.6, 0.26, 0x24324a, -0.13, 0.6, 0, true);
   const legR = add(0.24, 0.6, 0.26, 0x24324a, 0.13, 0.6, 0, true);
+  const cv = document.createElement('canvas'); cv.width = 128; cv.height = 32;
+  const tex = new CanvasTexture(cv);
+  const sp = new Sprite(new SpriteMaterial({ map: tex, transparent: true }));
+  sp.scale.set(1.2, 0.3, 1); sp.position.set(0, 2.2, 0); sp.visible = false;
+  g.add(sp);
   scene.add(g);
-  return { g, parts, legL, legR, x, y, z, vy: 0, kx: 0, kz: 0, hp: 4, flash: 0, t: 0, ground: false };
+  const mon = { g, parts, legL, legR, sp, cv, tex, x, y, z, vy: 0, kx: 0, kz: 0, hp: 4, max: 4, atk: 0.7, flash: 0, t: 0, ground: false };
+  drawHearts(mon);
+  return mon;
 }
 function spawnMonster() {
   for (let i = 0; i < 30; i++) {
@@ -443,12 +540,8 @@ function hitMonster(m, dx, dz) {
   m.hp--; m.flash = 0.2;
   const l = Math.hypot(dx, dz) || 1;
   m.kx = (dx / l) * 6; m.kz = (dz / l) * 6; m.vy = 5;
-  if (m.hp <= 0) {
-    scene.remove(m.g);
-    m.parts.forEach((p) => { p.geometry.dispose(); p.material.dispose(); });
-    monsters.splice(monsters.indexOf(m), 1);
-    spawnT = 6;
-  }
+  drawHearts(m);
+  if (m.hp <= 0) { removeMonster(m); spawnT = 6; }
 }
 function updateMonsters(dt) {
   if (monsters.length < MAX_MONSTERS) { spawnT -= dt; if (spawnT <= 0) { spawnMonster(); spawnT = 1.5; } }
@@ -474,6 +567,10 @@ function updateMonsters(dt) {
     }
     m.y = ny;
     if (blocked && m.ground && dist > 1.2) m.vy = 8.2;
+    if (active() && deadT <= 0 && dist < 1.25 && Math.abs(m.y - P.y) < 1.6) {
+      m.atk -= dt;
+      if (m.atk <= 0) { damagePlayer(1); m.atk = 1.5; }
+    } else m.atk = 0.7;
     if (mx || mz) m.t += dt * 8;
     const sw = Math.sin(m.t) * 0.7;
     m.legL.rotation.x = sw; m.legR.rotation.x = -sw;
@@ -729,6 +826,7 @@ function frame(now) {
     if (keys.ArrowUp) pitch = Math.min(1.55, pitch + 1.6 * dt);
     if (keys.ArrowDown) pitch = Math.max(-1.55, pitch - 1.6 * dt);
   }
+  if (deadT > 0) { for (const k in keys) keys[k] = false; }
   let moving = false;
   const n = Math.max(1, Math.ceil(dt / 0.016));
   for (let i = 0; i < n; i++) moving = physics(dt / n);
@@ -751,7 +849,7 @@ function frame(now) {
   model.visible = third;
   if (third) {
     model.position.set(P.x, P.y, P.z);
-    model.rotation.y = yaw;
+    model.rotation.y = yaw + (window.__front ? Math.PI : 0);
     head.rotation.x = pitch * 0.6;
     if (moving && P.ground) walkT += dt * 9; else walkT *= 0.85;
     const sw = Math.sin(walkT) * 0.8;
@@ -766,6 +864,11 @@ function frame(now) {
 
   // Monstruos: apuntar y pegar (con cualquier herramienta o la mano)
   updateMonsters(dt);
+  invuln = Math.max(0, invuln - dt);
+  if (deadT > 0) { deadT -= dt; if (deadT <= 0) respawn(); }
+  else if (hp < MAX_HP && active()) { regenT += dt; if (regenT >= 6) { hp++; regenT = 0; updateHearts(); } }
+  hurtT = Math.max(0, hurtT - dt);
+  hurtEl.style.opacity = String(Math.min(1, hurtT * 1.6));
   let mHit = null, mDist = Infinity;
   if (active()) {
     for (const m of monsters) {
@@ -780,6 +883,7 @@ function frame(now) {
     if ((mining || clickPending) && attackCd <= 0) { hitMonster(mHit, mHit.x - P.x, mHit.z - P.z); attackCd = 0.45; startSwing(); }
   }
   clickPending = false;
+  for (const m of monsters) m.sp.visible = m.hp < m.max || m === mHit;
 
   // Herramienta en mano segun el bloque apuntado
   if (target && !mHit) { const w = wantTool(get(target.pos[0], target.pos[1], target.pos[2])); if (w !== 'none') held = w; }
@@ -848,24 +952,25 @@ function saveUsers() {
   memUsers = users;
   try { localStorage.setItem(LS_KEY, JSON.stringify(users)); storageOk = true; } catch (e) { storageOk = false; }
 }
-let current = -1, creating = -1, confirmDel = -1, newColor = COLORS[0], idle = true;
+let current = -1, creating = -1, confirmDel = -1, newSkin = SKIN_KEYS[0], idle = true;
 const profilesEl = document.getElementById('profiles');
 const cardsEl = document.getElementById('cards');
 const noteEl = document.getElementById('pnote');
 const helloEl = document.getElementById('hello');
 
-function setPlayerColor(c) {
-  torso.material.color.setHex(c);
-  armL.material.color.setHex(c);
-  armR.material.color.setHex(c);
-  handSleeve.material.color.setHex(c);
+function skinGradient(k) {
+  const x = SKINS[k];
+  return 'linear-gradient(' + hexCss(x.head) + ' 0 26%, ' + hexCss(x.torso) + ' 26% 66%, ' + hexCss(x.leg) + ' 66% 100%)';
 }
 function applyProfile(u) {
   for (const id of HOTBAR) inv[id] = num(u.inv && u.inv[id]);
   items.palo = num(u.palo);
   hasAxe = !!u.hasAxe; hasPick = !!u.hasPick;
   held = hasPick ? 'pick' : hasAxe ? 'axe' : 'none';
-  setPlayerColor(COLORS.includes(u.color) ? u.color : COLORS[0]);
+  applySkin(SKINS[u.skin] ? u.skin : SKIN_KEYS[0]);
+  hp = num(u.hp) > 0 ? Math.min(MAX_HP, num(u.hp)) : MAX_HP;
+  regenT = 0; deadT = 0; invuln = 1; deadEl.style.display = 'none';
+  updateHearts();
   updateItems();
   selectSlot(num(u.sel) % HOTBAR.length);
 }
@@ -873,6 +978,7 @@ function saveCurrent() {
   if (current < 0 || !users[current]) return;
   const u = users[current];
   u.inv = {}; for (const id of HOTBAR) u.inv[id] = inv[id];
+  u.hp = hp;
   u.palo = items.palo; u.hasAxe = hasAxe; u.hasPick = hasPick; u.sel = sel;
   u.updated = Date.now();
   saveUsers();
@@ -930,17 +1036,18 @@ function renderProfiles() {
       const inp = el('input');
       inp.type = 'text'; inp.maxLength = 14; inp.placeholder = 'Tu alias'; inp.autocomplete = 'off';
       const cols = el('div', 'cols');
-      COLORS.forEach((c) => {
-        const b = el('button', c === newColor ? 'sel' : '');
-        b.style.background = hexCss(c);
-        b.title = 'Color';
-        b.addEventListener('click', (e) => { e.stopPropagation(); newColor = c; cols.querySelectorAll('button').forEach((x) => x.classList.remove('sel')); b.classList.add('sel'); });
+      const skName = el('div', 'sm', SKINS[newSkin].name);
+      SKIN_KEYS.forEach((k) => {
+        const b = el('button', k === newSkin ? 'sel' : '');
+        b.style.background = skinGradient(k);
+        b.title = SKINS[k].name;
+        b.addEventListener('click', (e) => { e.stopPropagation(); newSkin = k; skName.textContent = SKINS[k].name; cols.querySelectorAll('button').forEach((x) => x.classList.remove('sel')); b.classList.add('sel'); });
         cols.appendChild(b);
       });
       const ok = () => {
         const name = inp.value.trim().slice(0, 14);
         if (!name) { inp.classList.add('bad'); inp.focus(); return; }
-        users[i] = { name, color: newColor, inv: {}, palo: 0, hasAxe: false, hasPick: false, sel: 0, updated: Date.now() };
+        users[i] = { name, skin: newSkin, hp: MAX_HP, inv: {}, palo: 0, hasAxe: false, hasPick: false, sel: 0, updated: Date.now() };
         saveUsers();
         creating = -1;
         selectUser(i);
@@ -952,11 +1059,11 @@ function renderProfiles() {
       const bNo = el('button', 'act gray', 'Cancelar');
       bNo.addEventListener('click', (e) => { e.stopPropagation(); creating = -1; renderProfiles(); });
       btns.append(bOk, bNo);
-      card.append(el('div', 'sm', 'Nuevo usuario'), inp, cols, btns);
+      card.append(el('div', 'sm', 'Nuevo usuario'), inp, cols, skName, btns);
       focusInput = inp;
     } else if (!u) {
       card.append(el('div', 'plus', '+'), el('div', 'nm', 'Nuevo usuario'));
-      card.addEventListener('click', () => { creating = i; confirmDel = -1; newColor = COLORS[i % COLORS.length]; renderProfiles(); });
+      card.addEventListener('click', () => { creating = i; confirmDel = -1; newSkin = SKIN_KEYS[i % SKIN_KEYS.length]; renderProfiles(); });
     } else if (confirmDel === i) {
       card.append(el('div', 'nm', '¿Borrar a ' + u.name + '?'), el('div', 'sm', 'Se pierde su progreso'));
       const btns = el('div', 'btns');
@@ -967,7 +1074,7 @@ function renderProfiles() {
       btns.append(yes, no);
       card.appendChild(btns);
     } else {
-      const av = el('div', 'av'); av.style.background = hexCss(COLORS.includes(u.color) ? u.color : COLORS[0]);
+      const av = el('div', 'av'); av.style.background = skinGradient(SKINS[u.skin] ? u.skin : SKIN_KEYS[0]);
       const del = el('button', 'del', 'Borrar');
       del.addEventListener('click', (e) => { e.stopPropagation(); confirmDel = i; creating = -1; renderProfiles(); });
       card.append(av, el('div', 'nm', u.name), el('div', 'sm', summary(u)), del);
@@ -1030,4 +1137,4 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
 }
 
 // Útil para pruebas
-window.__game = { saveCurrent, get current() { return current; }, get users() { return users; }, switchUser, set, P, monsters, spawnMonster, get held() { return held; }, get hasPick() { return hasPick; }, items, get hasAxe() { return hasAxe; }, breakTime, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, setThird, keys, get target() { return target; }, enterFallback, breakBlock, placeBlock, get: get, inv, setSel: (i) => selectSlot(i) };
+window.__game = { damagePlayer, get hp() { return hp; }, get deadT() { return deadT; }, saveCurrent, get current() { return current; }, get users() { return users; }, switchUser, set, P, monsters, spawnMonster, get held() { return held; }, get hasPick() { return hasPick; }, items, get hasAxe() { return hasAxe; }, breakTime, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, setThird, keys, get target() { return target; }, enterFallback, breakBlock, placeBlock, get: get, inv, setSel: (i) => selectSlot(i) };
