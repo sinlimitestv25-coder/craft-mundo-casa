@@ -9,3 +9,8 @@ Juego 3D de bloques tipo Minecraft para el navegador (Three.js).
 `index.html` es el juego completo en un solo archivo. En Vercel se sirve tal cual: importa el repo con Framework Preset "Other", sin build command.
 
 Para regenerarlo desde el código fuente: `npm install && npm run build:game`.
+
+## En el celular
+- Al tocar tu usuario se pide pantalla completa y orientación horizontal (Android/Chrome).
+- Se puede instalar como app (manifest + service worker): en Android, "Instalar app"; en iPhone, Compartir → "Añadir a pantalla de inicio".
+- Si el teléfono está en vertical, se muestra un aviso para girarlo.

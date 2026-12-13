@@ -624,7 +624,7 @@ document.addEventListener('pointerlockchange', () => {
   overlay.style.display = (locked || fallback || menuOpen) ? 'none' : 'flex';
 });
 document.addEventListener('pointerlockerror', enterFallback);
-overlay.addEventListener('click', () => (touchMode ? enterFallback() : lockPointer()));
+overlay.addEventListener('click', () => { if (touchMode) { goFullscreen(); enterFallback(); } else lockPointer(); });
 const active = () => (locked || fallback) && !menuOpen;
 
 document.addEventListener('mousemove', (e) => {
@@ -886,6 +886,7 @@ function summary(u) {
   return bits.length ? bits.join(' · ') : 'Recién empieza';
 }
 function selectUser(i) {
+  if (touchMode) goFullscreen();
   current = i;
   applyProfile(users[i]);
   profilesEl.style.display = 'none';
@@ -983,6 +984,50 @@ setInterval(saveCurrent, 5000);
 addEventListener('pagehide', saveCurrent);
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveCurrent(); });
 renderProfiles();
+
+
+/* ---------- Pantalla completa, instalar como app y girar el teléfono ---------- */
+const standalone = matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const fsOK = !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen);
+function lockLandscape() {
+  try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); } catch (e) { /* nada */ }
+}
+function goFullscreen() {
+  if (standalone || !fsOK || document.fullscreenElement || document.webkitFullscreenElement) return;
+  const d = document.documentElement;
+  try {
+    const r = (d.requestFullscreen || d.webkitRequestFullscreen).call(d, { navigationUI: 'hide' });
+    if (r && r.then) r.then(lockLandscape).catch(() => {}); else lockLandscape();
+  } catch (e) { /* nada */ }
+}
+function toggleFullscreen() {
+  if (document.fullscreenElement || document.webkitFullscreenElement) {
+    try { (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch (e) { /* nada */ }
+  } else goFullscreen();
+}
+const bFull = document.getElementById('bFull');
+if (touchMode && fsOK && !standalone) {
+  bFull.style.display = 'block';
+  bFull.addEventListener('click', (e) => { e.stopPropagation(); toggleFullscreen(); });
+}
+// Instalar como app: Android (Chrome) ofrece el aviso; en iPhone se explica a mano.
+const installBtn = document.getElementById('installBtn');
+let installEvt = null;
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; if (touchMode) installBtn.style.display = 'inline-block'; });
+addEventListener('appinstalled', () => { installBtn.style.display = 'none'; });
+installBtn.addEventListener('click', async () => {
+  if (!installEvt) return;
+  installEvt.prompt();
+  try { await installEvt.userChoice; } catch (e) { /* nada */ }
+  installEvt = null; installBtn.style.display = 'none';
+});
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+if (touchMode && isIOS && !standalone) {
+  document.getElementById('iostip').style.display = 'block';
+}
+if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
 
 // Útil para pruebas
 window.__game = { saveCurrent, get current() { return current; }, get users() { return users; }, switchUser, set, P, monsters, spawnMonster, get held() { return held; }, get hasPick() { return hasPick; }, items, get hasAxe() { return hasAxe; }, breakTime, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, setThird, keys, get target() { return target; }, enterFallback, breakBlock, placeBlock, get: get, inv, setSel: (i) => selectSlot(i) };
