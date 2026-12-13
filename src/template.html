@@ -116,6 +116,17 @@
   body.touch #power .nm{font-size:10px}
   body.touch #power.passive{width:auto;height:auto;border-radius:10px;padding:6px 10px;flex-direction:row;gap:6px}
   body.touch #power.passive .ic{font-size:18px}
+  #power2{position:fixed;right:16px;bottom:78px;z-index:4;display:none;align-items:center;gap:8px;min-width:130px;padding:8px 12px;border-radius:10px;overflow:hidden;background:rgba(0,0,0,.5);border:2px solid rgba(255,255,255,.4);color:#fff;font-family:inherit;cursor:pointer;text-align:left;-webkit-tap-highlight-color:transparent;touch-action:none}
+  #power2 i{position:absolute;left:0;bottom:0;height:100%;width:0;background:rgba(0,0,0,.55);pointer-events:none;z-index:0}
+  #power2 .ic,#power2 .tx{position:relative;z-index:1}
+  #power2 .ic{font-size:26px;line-height:1}
+  #power2 .nm{display:block;font-size:14px;font-weight:700}
+  #power2 .ds{display:block;font-size:11px;opacity:.8}
+  #power2.ready{border-color:#7fe9ff;box-shadow:0 0 12px rgba(127,233,255,.8)}
+  #power2.on{background:rgba(63,163,77,.75);border-color:#fff}
+  body.touch #power2{right:calc(200px + env(safe-area-inset-right));bottom:calc(112px + env(safe-area-inset-bottom));min-width:0;width:68px;height:68px;border-radius:50%;padding:0;justify-content:center;flex-direction:column;gap:0}
+  body.touch #power2 .ds{display:none}
+  body.touch #power2 .nm{font-size:10px}
   #shieldfx{position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 0 90px 28px rgba(90,160,255,.75);border:3px solid rgba(160,205,255,.8);opacity:0;z-index:2;box-sizing:border-box}
   #bBoard{display:none;position:fixed;left:50%;bottom:130px;transform:translateX(-50%);z-index:4;background:#3fa34d;color:#fff;border:2px solid #fff;border-radius:12px;padding:12px 22px;font-size:18px;font-weight:700;cursor:pointer;box-shadow:0 0 16px rgba(127,233,255,.9)}
   body.touch #bBoard{bottom:24px}
@@ -148,6 +159,7 @@
 <div id="flyhud"></div>
 <button id="bBoard">🚀 Subir a la nave</button>
 <div id="shieldfx"></div>
+<button id="power2"><i></i><span class="ic"></span><span class="tx"><span class="nm"></span><span class="ds"></span></span></button>
 <button id="power"><i></i><span class="ic"></span><span class="tx"><span class="nm"></span><span class="ds"></span></span></button>
 <div id="dead">Te derrotaron<br><small style="font-size:16px;font-weight:400">Reapareces en el inicio con tu inventario</small></div>
 <div id="mine"><i></i></div>
@@ -181,6 +193,7 @@
     <tr><td>1–9 o rueda</td><td>Elegir bloque</td></tr>
     <tr><td>C</td><td>Construir (palos, pico, hacha)</td></tr>
     <tr><td>E</td><td>Poder de tu armadura (o subir a la nave)</td></tr>
+    <tr><td>Q</td><td>2º poder: Iron Man vuela · Spider-Man se columpia (mantén) · Thor vuela con el martillo</td></tr>
     <tr><td>3 zombis</td><td>Llega una nave: 10 s de vuelo (S frena)</td></tr>
     <tr><td>Clic en monstruo</td><td>Pegarle (con la mano o herramienta)</td></tr>
     <tr><td>F</td><td>Modo vuelo (Shift baja)</td></tr>

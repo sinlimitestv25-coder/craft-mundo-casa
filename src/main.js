@@ -242,6 +242,7 @@ function rebuild(cx, cz) {
 
 /* ---------- Jugador (modelo en tercera persona) ---------- */
 const model = new Group();
+model.rotation.order = 'YXZ';
 function part(w, h, d, color, x, y, z, pivotTop = false) {
   const geo = new BoxGeometry(w, h, d);
   if (pivotTop) geo.translate(0, -h / 2, 0);
@@ -329,7 +330,18 @@ const POWERS = {
   spider:  { icon: '\uD83D\uDD78\uFE0F', name: 'Telara\u00F1a', cd: 6, desc: 'Atrapa 4 s' },
   capitan: { icon: '\uD83D\uDEE1\uFE0F', name: 'Escudo', cd: 8, desc: 'Sin da\u00F1o 4 s' },
   verde:   { icon: '\uD83D\uDCAA', name: 'Fuerza', passive: true, desc: 'Golpes de 2 corazones' },
+  thor:    { icon: '\uD83D\uDD28', name: 'Martillo', cd: 4, desc: 'Lanzar: 2 corazones' },
 };
+// Segundo poder (tecla Q): volar con energía (Iron Man), columpio (Spider-Man), volar con el martillo (Thor)
+const POWERS2 = {
+  rojo:   { icon: '\uD83E\uDDBE', name: 'Volar', desc: 'Tecla Q' },
+  spider: { icon: '\uD83D\uDD77\uFE0F', name: 'Columpio', desc: 'Mantén Q' },
+  thor:   { icon: '\uD83C\uDF29\uFE0F', name: 'Volar', desc: 'Tecla Q' },
+};
+const IRON_MAX = 15, THOR_FLY = 4, THOR_CD = 6;
+let ifly = false, ironEnergy = IRON_MAX, thorFlyT = 0, thorCd = 0, rope = null, ham = null, tiltS = 0;
+const power2El = document.getElementById('power2');
+const power2Fill = power2El.querySelector('i');
 let curSkin = 'rojo', powerCd = 0, powerMax = 1, shieldT = 0, beamT = 0;
 const powerEl = document.getElementById('power');
 const powerFill = powerEl.querySelector('i');
@@ -341,6 +353,14 @@ function refreshPower() {
   powerEl.querySelector('.ds').textContent = pw.passive ? pw.desc : 'Tecla E';
   powerEl.classList.toggle('passive', !!pw.passive);
   powerCd = 0; shieldT = 0;
+  ifly = false; thorFlyT = 0; thorCd = 0; rope = null; ham = null;
+  const p2 = POWERS2[curSkin];
+  power2El.style.display = p2 ? 'flex' : 'none';
+  if (p2) {
+    power2El.querySelector('.ic').textContent = p2.icon;
+    power2El.querySelector('.nm').textContent = p2.name;
+    power2El.querySelector('.ds').textContent = p2.desc;
+  }
 }
 
 /* ---------- Armaduras (inspiradas en superhéroes, sin logos) ---------- */
@@ -348,10 +368,12 @@ const SKINS = {
   rojo:    { name: 'Rojo y Oro',     head: 0xc4282d, hair: 0xc4282d, eyes: 0xffffff, torso: 0xc4282d, arm: 0xc4282d, glove: 0xe5b92e, leg: 0xc4282d, boot: 0xe5b92e, plate: 0xe5b92e, glow: 0x7fe9ff },
   verde:   { name: 'Gigante Verde',  head: 0x5db346, hair: 0x23301a, eyes: 0x16260f, torso: 0x5db346, arm: 0x5db346, glove: 0x5db346, leg: 0x6b3f8f, boot: 0x5db346 },
   capitan: { name: 'Azul y Rojo',    head: 0xf0c39a, hair: 0x2b4f9c, eyes: 0x222222, torso: 0x2b4f9c, arm: 0x2b4f9c, glove: 0xc4282d, leg: 0x2b4f9c, boot: 0xc4282d, belt: true },
+  thor:    { name: 'Dios del Trueno', head: 0xf0c39a, hair: 0xe8c765, eyes: 0x222222, torso: 0x6b7684, arm: 0x6b7684, glove: 0x9aa3ad, leg: 0x2a2f38, boot: 0x5a4632, cape: true },
   spider:  { name: 'Trepamuros',     head: 0xc4282d, hair: 0xc4282d, eyes: 0xffffff, torso: 0xc4282d, arm: 0xc4282d, glove: 0xc4282d, leg: 0x2b4f9c, boot: 0xc4282d, web: true, bigEyes: true },
 };
 const SKIN_KEYS = Object.keys(SKINS);
 const plate = part(0.4, 0.32, 0.02, 0xe5b92e, 0, 1.54, -0.2515);
+const cape = part(0.5, 0.95, 0.05, 0xc4282d, 0, 0.95, 0.17);
 const glow = part(0.16, 0.16, 0.02, 0x7fe9ff, 0, 1.1, -0.145);
 const beltRed = part(0.52, 0.09, 0.3, 0xc4282d, 0, 0.66, 0);
 const beltWhite = part(0.52, 0.09, 0.3, 0xf2f2f2, 0, 0.76, 0);
@@ -365,6 +387,8 @@ function limbCap(parent, w, h, d, y) {
 }
 const gloves = [limbCap(armL, 0.22, 0.2, 0.24, -0.6), limbCap(armR, 0.22, 0.2, 0.24, -0.6)];
 const boots = [limbCap(legL, 0.26, 0.2, 0.3, -0.5), limbCap(legR, 0.26, 0.2, 0.3, -0.5)];
+const flames = [limbCap(legL, 0.16, 0.4, 0.16, -0.75), limbCap(legR, 0.16, 0.4, 0.16, -0.75)];
+flames.forEach((f) => { f.material.color.setHex(0xffa53a); f.visible = false; });
 function applySkin(key) {
   const k = SKINS[key];
   curSkin = key; refreshPower();
@@ -378,6 +402,7 @@ function applySkin(key) {
   boots.forEach((g) => g.material.color.setHex(k.boot));
   plate.visible = !!k.plate; if (k.plate) plate.material.color.setHex(k.plate);
   glow.visible = !!k.glow; if (k.glow) glow.material.color.setHex(k.glow);
+  cape.visible = !!k.cape;
   beltRed.visible = beltWhite.visible = !!k.belt;
   webV.visible = webH.visible = !!k.web;
   handSleeve.material.color.setHex(k.arm);
@@ -393,7 +418,7 @@ hl.visible = false;
 scene.add(hl);
 
 /* ---------- Estado ---------- */
-const P = { x: SPAWN[0] + 0.5, y: 0, z: SPAWN[1] + 0.5, vx: 0, vy: 0, vz: 0, ground: false, fly: false };
+const P = { x: SPAWN[0] + 0.5, y: 0, z: SPAWN[1] + 0.5, vx: 0, vy: 0, vz: 0, ex: 0, ez: 0, ground: false, fly: false };
 let yaw = 0, pitch = -0.1, third = false, front = false, sel = 0;
 const keys = {};
 let locked = false, fallback = false;
@@ -429,7 +454,8 @@ function physics(dt) {
   if (len > 0) { mx /= len; mz /= len; }
   const sprint = keys.ControlLeft || keys.ControlRight;
   const speed = (P.fly ? 11 : 4.5) * (sprint ? 1.6 : 1);
-  P.vx = mx * speed; P.vz = mz * speed;
+  P.vx = mx * speed + P.ex; P.vz = mz * speed + P.ez;
+  const dec = Math.exp(-dt * (P.ground ? 7 : 0.5)); P.ex *= dec; P.ez *= dec;
   if (P.fly) {
     P.vy = ((keys.Space ? 1 : 0) - (keys.ShiftLeft || keys.ShiftRight ? 1 : 0)) * 9;
   } else {
@@ -559,6 +585,7 @@ function damagePlayer(n) {
 }
 function respawn() {
   if (flying) { flying = false; flyT = 0; removeShip(); }
+  endHeroModes(); ham = null;
   glideT = 0;
   hp = MAX_HP; invuln = 2; deadT = 0; regenT = 0;
   deadEl.style.display = 'none';
@@ -710,6 +737,7 @@ function shootBeam(from, to, color, w) {
 function usePower() {
   const pw = POWERS[curSkin];
   if (!pw || pw.passive || !active() || deadT > 0 || powerCd > 0 || flying) return;
+  if (curSkin === 'thor' && ham) return;
   const eye = [P.x, P.y + EYE, P.z], d = lookDir();
   if (curSkin === 'rojo' || curSkin === 'spider') {
     const range = curSkin === 'rojo' ? 25 : 18;
@@ -729,11 +757,186 @@ function usePower() {
     }
   } else if (curSkin === 'capitan') {
     shieldT = 4;
+  } else if (curSkin === 'thor') {
+    if (!throwHammer(d)) return;
   }
   powerCd = powerMax = pw.cd;
   startSwing();
 }
 powerEl.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); usePower(); });
+
+/* ---------- Vuelo de héroes, columpio y martillo ---------- */
+function makeHammer() {
+  const g = new Group();
+  const add = (w, h, d, c, y) => { const m = new Mesh(new BoxGeometry(w, h, d), new MeshBasicMaterial({ color: c })); m.position.y = y; g.add(m); };
+  add(0.62, 0.34, 0.36, 0x8a95a3, 0.3);
+  add(0.66, 0.06, 0.4, 0x5d6672, 0.3);
+  add(0.09, 0.7, 0.09, 0x5b3a1e, -0.2);
+  add(0.14, 0.1, 0.14, 0xc4282d, -0.55);
+  return g;
+}
+const hamM = makeHammer(); hamM.visible = false; scene.add(hamM);
+const pullM = makeHammer(); pullM.visible = false; scene.add(pullM);
+hamM.rotation.order = pullM.rotation.order = 'YXZ';
+const ropeM = new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial({ color: 0xf4f4f4 }));
+ropeM.visible = false; scene.add(ropeM);
+function stretch(mesh, from, to, w) {
+  const dx = to[0] - from[0], dy = to[1] - from[1], dz = to[2] - from[2];
+  mesh.position.set((from[0] + to[0]) / 2, (from[1] + to[1]) / 2, (from[2] + to[2]) / 2);
+  mesh.scale.set(w, w, Math.hypot(dx, dy, dz) || 0.01);
+  mesh.lookAt(to[0], to[1], to[2]);
+}
+function endHeroModes() { ifly = false; thorFlyT = 0; rope = null; }
+function throwHammer(d) {
+  if (ham) return false;
+  const eye = [P.x, P.y + EYE, P.z];
+  const lim = raycast(eye, d, 22);
+  const range = lim ? Math.max(2, lim.dist - 0.5) : 22;
+  ham = { x: P.x, y: P.y + 1.3, z: P.z, dx: d[0], dy: d[1], dz: d[2], trav: 0, range, phase: 0, life: 0, hit: new Set(), spin: 0 };
+  hamM.visible = true;
+  return true;
+}
+function updateHammer(dt) {
+  if (!ham) { hamM.visible = false; return; }
+  ham.life += dt;
+  const total = (ham.phase === 0 ? 32 : 38) * dt;
+  const n = Math.max(1, Math.ceil(total / 0.4));
+  for (let i = 0; i < n && ham; i++) {
+    const st = total / n;
+    if (ham.phase === 0) {
+      ham.x += ham.dx * st; ham.y += ham.dy * st; ham.z += ham.dz * st; ham.trav += st;
+      if (ham.trav >= ham.range) ham.phase = 1;
+    } else {
+      const tx = P.x - ham.x, ty = P.y + 1.2 - ham.y, tz = P.z - ham.z, dist = Math.hypot(tx, ty, tz);
+      if (dist < 1.3) { ham = null; hamM.visible = false; return; }
+      ham.x += tx / dist * st; ham.y += ty / dist * st; ham.z += tz / dist * st;
+    }
+    for (const m of monsters.slice()) {
+      if (ham.hit.has(m)) continue;
+      if (Math.hypot(m.x - ham.x, m.z - ham.z) < 1.0 && ham.y > m.y - 0.8 && ham.y < m.y + MH + 0.8) {
+        ham.hit.add(m);
+        hitMonster(m, m.x - P.x, m.z - P.z, 2);
+      }
+    }
+  }
+  if (!ham) return;
+  if (ham.life > 4) { ham = null; hamM.visible = false; return; }
+  ham.spin += dt * 18;
+  hamM.position.set(ham.x, ham.y, ham.z);
+  hamM.rotation.set(ham.spin, Math.atan2(-ham.dx, -ham.dz), 0);
+}
+function heroFlyStep(dt) {
+  const thor = thorFlyT > 0;
+  const d = lookDir();
+  let vx, vy, vz, mv;
+  if (thor) {
+    const sp = keys.KeyS ? 0 : 16;
+    vx = d[0] * sp; vy = d[1] * sp; vz = d[2] * sp; mv = sp > 0;
+  } else {
+    const f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), r = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
+    const sp = 13 * (keys.ControlLeft || keys.ControlRight ? 1.5 : 1);
+    vx = d[0] * f * sp + Math.cos(yaw) * r * sp * 0.8;
+    vz = d[2] * f * sp - Math.sin(yaw) * r * sp * 0.8;
+    vy = d[1] * f * sp + (keys.Space ? 7 : 0) - (keys.ShiftLeft || keys.ShiftRight ? 7 : 0);
+    mv = f !== 0 || r !== 0;
+  }
+  const nx = P.x + vx * dt; if (!collides(nx, P.y, P.z)) P.x = nx;
+  const nz = P.z + vz * dt; if (!collides(P.x, P.y, nz)) P.z = nz;
+  const ny = Math.min(H - 3, Math.max(1, P.y + vy * dt));
+  P.ground = false;
+  if (!collides(P.x, ny, P.z)) P.y = ny; else if (vy < 0) P.ground = true;
+  P.vx = P.vy = P.vz = 0; P.ex = P.ez = 0;
+  return mv;
+}
+function swingStart() {
+  if (rope || flying) return;
+  const eye = [P.x, P.y + EYE, P.z], d = lookDir();
+  const h = raycast(eye, d, 40);
+  if (!h) { flash('Apunta a un bloque o \u00E1rbol'); return; }
+  const ax = eye[0] + d[0] * h.dist, ay = eye[1] + d[1] * h.dist, az = eye[2] + d[2] * h.dist;
+  rope = { ax, ay, az, cell: h.pos, L: Math.max(3, Math.hypot(ax - P.x, ay - (P.y + 1), az - P.z)) };
+  P.ex = P.ez = 0;
+}
+function swingEnd() {
+  if (!rope) return;
+  P.ex = P.vx; P.ez = P.vz;
+  rope = null;
+}
+function swingStep(dt) {
+  const f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), r = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
+  const sy = Math.sin(yaw), cy = Math.cos(yaw);
+  let vx = P.vx + (-sy * f + cy * r) * 9 * dt;
+  let vz = P.vz + (-cy * f - sy * r) * 9 * dt;
+  let vy = P.vy - 22 * dt;
+  let nx = P.x + vx * dt, ny = P.y + vy * dt, nz = P.z + vz * dt;
+  const dx = rope.ax - nx, dy = rope.ay - (ny + 1), dz = rope.az - nz, dist = Math.hypot(dx, dy, dz);
+  if (dist > rope.L) {
+    const k = (dist - rope.L) / dist;
+    nx += dx * k; ny += dy * k; nz += dz * k;
+    const ux = dx / dist, uy = dy / dist, uz = dz / dist, vr = vx * ux + vy * uy + vz * uz;
+    if (vr < 0) { vx -= vr * ux; vy -= vr * uy; vz -= vr * uz; }
+  }
+  P.ground = false;
+  if (collides(nx, P.y, P.z)) { nx = P.x; vx = 0; }
+  if (collides(nx, P.y, nz)) { nz = P.z; vz = 0; }
+  if (collides(nx, ny, nz)) { if (vy < 0) P.ground = true; ny = P.y; vy = 0; }
+  P.x = nx; P.y = ny; P.z = nz; P.vx = vx * 0.998; P.vy = vy; P.vz = vz * 0.998;
+}
+function secondaryDown() {
+  if (!active() || deadT > 0 || flying) return;
+  if (curSkin === 'rojo') {
+    if (ifly) { ifly = false; glideT = 3; return; }
+    if (ironEnergy < 1) { flash('Cargando energ\u00EDa: apoya los pies en el suelo'); return; }
+    ifly = true; P.vy = 0; P.ex = P.ez = 0;
+    if (!collides(P.x, P.y + 0.4, P.z)) P.y += 0.4;
+  } else if (curSkin === 'spider') swingStart();
+  else if (curSkin === 'thor') {
+    if (thorFlyT > 0) { thorFlyT = 0; thorCd = THOR_CD; glideT = 3; }
+    else if (thorCd <= 0) { thorFlyT = THOR_FLY; P.vy = 0; P.ex = P.ez = 0; }
+  }
+}
+function secondaryUp() { if (curSkin === 'spider') swingEnd(); }
+power2El.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); try { power2El.setPointerCapture(e.pointerId); } catch (_) { /* nada */ } secondaryDown(); });
+['pointerup', 'pointercancel', 'lostpointercapture'].forEach((ev) => power2El.addEventListener(ev, secondaryUp));
+function updateHero(dt, now) {
+  if (rope && (!active() || deadT > 0 || !get(rope.cell[0], rope.cell[1], rope.cell[2]))) swingEnd();
+  if (ifly) {
+    if (active()) ironEnergy -= dt;
+    if (ironEnergy <= 0) { ironEnergy = 0; ifly = false; glideT = 5; flash('Sin energ\u00EDa'); }
+  } else if (P.ground) ironEnergy = Math.min(IRON_MAX, ironEnergy + 3 * dt);
+  if (thorFlyT > 0) {
+    if (active()) thorFlyT -= dt;
+    if (thorFlyT <= 0) { thorFlyT = 0; thorCd = THOR_CD; glideT = 4; }
+  } else thorCd = Math.max(0, thorCd - dt);
+  updateHammer(dt);
+  // cuerda de la telaraña
+  ropeM.visible = !!rope;
+  if (rope) stretch(ropeM, [P.x, P.y + 1.3, P.z], [rope.ax, rope.ay, rope.az], 0.05);
+  // martillo que te lleva (Thor)
+  pullM.visible = thorFlyT > 0;
+  if (thorFlyT > 0) {
+    const d = lookDir();
+    pullM.position.set(P.x + d[0] * 1.8, P.y + 0.9 + d[1] * 1.8, P.z + d[2] * 1.8);
+    pullM.rotation.set(now / 60, Math.atan2(-d[0], -d[2]), 0);
+  }
+  flames.forEach((f) => { f.visible = ifly; f.scale.y = 0.8 + 0.5 * Math.abs(Math.sin(now / 45)); });
+  // botón del segundo poder
+  let fill = 0, on = false, ready = false;
+  if (curSkin === 'rojo') { fill = 1 - ironEnergy / IRON_MAX; on = ifly; ready = ironEnergy >= 1; }
+  else if (curSkin === 'spider') { on = !!rope; ready = true; }
+  else if (curSkin === 'thor') { on = thorFlyT > 0; fill = on ? 1 - thorFlyT / THOR_FLY : thorCd / THOR_CD; ready = !on && thorCd <= 0; }
+  power2Fill.style.width = (fill * 100) + '%';
+  power2El.classList.toggle('ready', ready && !on);
+  power2El.classList.toggle('on', on);
+  if (!flying) {
+    let txt = '';
+    if (ifly) txt = '\uD83E\uDDBE Energ\u00EDa ' + Math.ceil(ironEnergy) + ' s \u00B7 mira y avanza con W \u00B7 Q aterriza';
+    else if (thorFlyT > 0) txt = '\uD83C\uDF29\uFE0F Mjolnir te lleva ' + Math.ceil(thorFlyT) + ' s \u00B7 S frena';
+    else if (rope) txt = '\uD83D\uDD77\uFE0F Columpio \u00B7 suelta para salir volando';
+    flyHud.textContent = txt;
+    flyHud.style.display = txt ? 'block' : 'none';
+  }
+}
 
 /* ---------- Nave (aparece al derrotar 3 zombis; 10 s de vuelo) ---------- */
 const KILLS_NEEDED = 3, SHIP_WAIT = 60, FLY_TIME = 10, FLY_SPEED = 17;
@@ -791,7 +994,7 @@ function shipNear() {
 }
 function boardShip() {
   if (!shipNear()) return;
-  flying = true; flyT = FLY_TIME; mining = false;
+  flying = true; flyT = FLY_TIME; mining = false; endHeroModes();
   P.x = ship.x; P.z = ship.z; P.y = ship.y + 0.4; P.vx = P.vy = P.vz = 0;
   if (collides(P.x, P.y, P.z)) unstick();
   ship.g.userData.beacon.visible = false;
@@ -832,7 +1035,7 @@ function updateShip(dt, now) {
   }
   if (glideT > 0) { glideT -= dt; if (P.ground) glideT = 0; }
   bBoard.style.display = shipNear() && active() ? 'block' : 'none';
-  flyHud.style.display = flying ? 'block' : 'none';
+  if (flying) flyHud.style.display = 'block';
   if (flying) flyHud.textContent = '\uD83D\uDE80 ' + Math.max(0, Math.ceil(flyT)) + ' s \u00B7 mira hacia donde ir \u00B7 S frena';
   shipFx.style.display = flying && !third ? 'block' : 'none';
 }
@@ -1043,10 +1246,11 @@ addEventListener('keydown', (e) => {
   if (menuOpen) return;
   if (e.code === 'KeyF') { P.fly = !P.fly; P.vy = 0; }
   if (e.code === 'KeyE') { if (shipNear()) boardShip(); else usePower(); }
+  if (e.code === 'KeyQ') secondaryDown();
   if (e.code >= 'Digit1' && e.code <= 'Digit9') selectSlot(+e.code.slice(5) - 1);
 });
-addEventListener('keyup', (e) => { keys[e.code] = false; });
-addEventListener('blur', () => { for (const k in keys) keys[k] = false; mining = false; });
+addEventListener('keyup', (e) => { keys[e.code] = false; if (e.code === 'KeyQ') secondaryUp(); });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; mining = false; swingEnd(); });
 
 function resize() {
   renderer.setSize(innerWidth, innerHeight, false);
@@ -1122,12 +1326,14 @@ function frame(now) {
   }
   if (deadT > 0) { for (const k in keys) keys[k] = false; }
   if (!isFinite(P.x + P.y + P.z)) placeAtSpawn();
-  else if (!P.fly && !flying && collides(P.x, P.y, P.z)) unstick();
+  else if (!P.fly && !flying && !ifly && !(thorFlyT > 0) && !rope && collides(P.x, P.y, P.z)) unstick();
   updateWorld(5);
   if (editsDirty && now - lastWorldSave > 3000) { saveEdits(); lastWorldSave = now; }
   let moving = false;
   const n = Math.max(1, Math.ceil(dt / 0.016));
   if (flying) { moving = true; if (active()) for (let i = 0; i < n; i++) flightStep(dt / n); }
+  else if (ifly || thorFlyT > 0) { if (active()) for (let i = 0; i < n; i++) moving = heroFlyStep(dt / n); }
+  else if (rope) { moving = true; if (active()) for (let i = 0; i < n; i++) swingStep(dt / n); }
   else for (let i = 0; i < n; i++) moving = physics(dt / n);
 
   // Cámara
@@ -1150,12 +1356,17 @@ function frame(now) {
   model.visible = third && !flying;
   if (third) {
     model.position.set(P.x, P.y, P.z);
-    model.rotation.y = yaw;
+    const hf = ifly || thorFlyT > 0;
+    const tiltT = hf ? (thorFlyT > 0 ? -1.25 : (keys.KeyW ? -1.2 : -0.15)) : (rope ? -0.3 : 0);
+    tiltS += (tiltT - tiltS) * Math.min(1, dt * 8);
+    model.rotation.set(tiltS, yaw, 0);
     head.rotation.x = pitch * 0.6;
     if (moving && P.ground) walkT += dt * 9; else walkT *= 0.85;
     const sw = Math.sin(walkT) * 0.8;
     legL.rotation.x = sw; legR.rotation.x = -sw;
     armL.rotation.x = -sw; armR.rotation.x = sw - Math.sin(swing * Math.PI) * 1.6;
+    if (hf) { armL.rotation.x = armR.rotation.x = tiltS * 2.4 - 0.3; legL.rotation.x = legR.rotation.x = 0; }
+    else if (rope) { armR.rotation.x = -2.8; }
   }
 
   // Bloque apuntado
@@ -1166,6 +1377,7 @@ function frame(now) {
   // Monstruos: apuntar y pegar (con cualquier herramienta o la mano)
   updateMonsters(dt);
   updateShip(dt, now);
+  updateHero(dt, now);
   powerCd = Math.max(0, powerCd - dt);
   shieldT = Math.max(0, shieldT - dt);
   powerFill.style.width = (POWERS[curSkin].passive ? 0 : (powerCd / powerMax) * 100) + '%';
@@ -1478,4 +1690,4 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
 }
 
 // Útil para pruebas
-window.__game = { get kills() { return kills; }, get ship() { return ship; }, get flying() { return flying; }, get flyT() { return flyT; }, boardShip, shipNear, spawnShip, hitMonster, usePower, applySkin, saveEdits, edits, chunkMeshes, chunks, heightAt, SPAWN, get RD() { return RD; }, get shieldT() { return shieldT; }, get powerCd() { return powerCd; }, placeAtSpawn, unstick, damagePlayer, get hp() { return hp; }, get deadT() { return deadT; }, saveCurrent, get current() { return current; }, get users() { return users; }, switchUser, set, P, monsters, spawnMonster, get held() { return held; }, get hasPick() { return hasPick; }, items, get hasAxe() { return hasAxe; }, breakTime, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, setThird, setView, get viewMode() { return viewMode; }, keys, get target() { return target; }, enterFallback, breakBlock, placeBlock, get: get, inv, setSel: (i) => selectSlot(i) };
+window.__game = { get ifly() { return ifly; }, get ironEnergy() { return ironEnergy; }, get rope() { return rope; }, get ham() { return ham; }, get thorFlyT() { return thorFlyT; }, secondaryDown, secondaryUp, get kills() { return kills; }, get ship() { return ship; }, get flying() { return flying; }, get flyT() { return flyT; }, boardShip, shipNear, spawnShip, hitMonster, usePower, applySkin, saveEdits, edits, chunkMeshes, chunks, heightAt, SPAWN, get RD() { return RD; }, get shieldT() { return shieldT; }, get powerCd() { return powerCd; }, placeAtSpawn, unstick, damagePlayer, get hp() { return hp; }, get deadT() { return deadT; }, saveCurrent, get current() { return current; }, get users() { return users; }, switchUser, set, P, monsters, spawnMonster, get held() { return held; }, get hasPick() { return hasPick; }, items, get hasAxe() { return hasAxe; }, breakTime, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, setThird, setView, get viewMode() { return viewMode; }, keys, get target() { return target; }, enterFallback, breakBlock, placeBlock, get: get, inv, setSel: (i) => selectSlot(i) };
