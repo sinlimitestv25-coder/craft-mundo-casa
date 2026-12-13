@@ -886,13 +886,12 @@ function secondaryDown() {
   if (!active() || deadT > 0 || flying) return;
   if (curSkin === 'rojo') {
     if (ifly) { ifly = false; glideT = 3; return; }
-    if (ironEnergy < 1) { flash('Cargando energ\u00EDa: apoya los pies en el suelo'); return; }
     ifly = true; P.vy = 0; P.ex = P.ez = 0;
     if (!collides(P.x, P.y + 0.4, P.z)) P.y += 0.4;
   } else if (curSkin === 'spider') swingStart();
   else if (curSkin === 'thor') {
-    if (thorFlyT > 0) { thorFlyT = 0; thorCd = THOR_CD; glideT = 3; }
-    else if (thorCd <= 0) { thorFlyT = THOR_FLY; P.vy = 0; P.ex = P.ez = 0; }
+    if (thorFlyT > 0) { thorFlyT = 0; glideT = 3; }
+    else { thorFlyT = 1; P.vy = 0; P.ex = P.ez = 0; }
   }
 }
 function secondaryUp() { if (curSkin === 'spider') swingEnd(); }
@@ -901,13 +900,8 @@ power2El.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopProp
 function updateHero(dt, now) {
   if (rope && (!active() || deadT > 0 || !get(rope.cell[0], rope.cell[1], rope.cell[2]))) swingEnd();
   if (ifly) {
-    if (active()) ironEnergy -= dt;
-    if (ironEnergy <= 0) { ironEnergy = 0; ifly = false; glideT = 5; flash('Sin energ\u00EDa'); }
-  } else if (P.ground) ironEnergy = Math.min(IRON_MAX, ironEnergy + 3 * dt);
-  if (thorFlyT > 0) {
-    if (active()) thorFlyT -= dt;
-    if (thorFlyT <= 0) { thorFlyT = 0; thorCd = THOR_CD; glideT = 4; }
-  } else thorCd = Math.max(0, thorCd - dt);
+  }
+  thorCd = 0;
   updateHammer(dt);
   // cuerda de la telaraña
   ropeM.visible = !!rope;
@@ -922,16 +916,18 @@ function updateHero(dt, now) {
   flames.forEach((f) => { f.visible = ifly; f.scale.y = 0.8 + 0.5 * Math.abs(Math.sin(now / 45)); });
   // botón del segundo poder
   let fill = 0, on = false, ready = false;
-  if (curSkin === 'rojo') { fill = 1 - ironEnergy / IRON_MAX; on = ifly; ready = ironEnergy >= 1; }
+  if (curSkin === 'rojo') { on = ifly; ready = true; }
   else if (curSkin === 'spider') { on = !!rope; ready = true; }
-  else if (curSkin === 'thor') { on = thorFlyT > 0; fill = on ? 1 - thorFlyT / THOR_FLY : thorCd / THOR_CD; ready = !on && thorCd <= 0; }
+  else if (curSkin === 'thor') { on = thorFlyT > 0; ready = !on; }
   power2Fill.style.width = (fill * 100) + '%';
+  const p2 = POWERS2[curSkin];
+  if (p2 && (curSkin === 'rojo' || curSkin === 'thor')) power2El.querySelector('.nm').textContent = on ? 'Aterrizar' : p2.name;
   power2El.classList.toggle('ready', ready && !on);
   power2El.classList.toggle('on', on);
   if (!flying) {
     let txt = '';
-    if (ifly) txt = '\uD83E\uDDBE Energ\u00EDa ' + Math.ceil(ironEnergy) + ' s \u00B7 mira y avanza con W \u00B7 Q aterriza';
-    else if (thorFlyT > 0) txt = '\uD83C\uDF29\uFE0F Mjolnir te lleva ' + Math.ceil(thorFlyT) + ' s \u00B7 S frena';
+    if (ifly) txt = '\uD83E\uDDBE Volando \u00B7 mira y avanza con W \u00B7 Q aterriza';
+    else if (thorFlyT > 0) txt = '\uD83C\uDF29\uFE0F Mjolnir te lleva \u00B7 S frena \u00B7 Q aterriza';
     else if (rope) txt = '\uD83D\uDD77\uFE0F Columpio \u00B7 suelta para salir volando';
     flyHud.textContent = txt;
     flyHud.style.display = txt ? 'block' : 'none';
@@ -999,12 +995,12 @@ function boardShip() {
   if (collides(P.x, P.y, P.z)) unstick();
   ship.g.userData.beacon.visible = false;
   ship.g.rotation.set(0, yaw, 0);
-  flash('\u00A1Despegando! ' + FLY_TIME + ' s de vuelo');
+  flash('\u00A1Despegando! Toca Aterrizar cuando quieras bajar');
 }
 function endFlight() {
   flying = false; flyT = 0; glideT = 10;
   removeShip();
-  flash('La nave se fue. Planeas hasta el suelo');
+  flash('Aterrizando\u2026');
 }
 function flightStep(dt) {
   const d = lookDir();
@@ -1027,19 +1023,18 @@ function updateShip(dt, now) {
     if (ship.t <= 0) { removeShip(); flash('La nave se fue'); }
   }
   if (flying) {
-    if (active()) flyT -= dt;
     ship.g.visible = third;
     ship.g.position.set(P.x, P.y + 0.1, P.z);
     ship.g.rotation.set(pitch * 0.8, yaw, 0, 'YXZ');
-    if (flyT <= 0) endFlight();
   }
   if (glideT > 0) { glideT -= dt; if (P.ground) glideT = 0; }
-  bBoard.style.display = shipNear() && active() ? 'block' : 'none';
+  bBoard.style.display = (shipNear() || flying) && active() ? 'block' : 'none';
+  bBoard.textContent = flying ? '\uD83D\uDEEC Aterrizar' : '\uD83D\uDE80 Subir a la nave';
   if (flying) flyHud.style.display = 'block';
-  if (flying) flyHud.textContent = '\uD83D\uDE80 ' + Math.max(0, Math.ceil(flyT)) + ' s \u00B7 mira hacia donde ir \u00B7 S frena';
+  if (flying) flyHud.textContent = '\uD83D\uDE80 Mira hacia donde ir \u00B7 S frena \u00B7 E aterriza';
   shipFx.style.display = flying && !third ? 'block' : 'none';
 }
-bBoard.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); boardShip(); });
+bBoard.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (flying) endFlight(); else boardShip(); });
 
 /* ---------- UI ---------- */
 const hotbarEl = document.getElementById('hotbar');
@@ -1245,7 +1240,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyC' && (locked || fallback || menuOpen)) { setMenu(!menuOpen); return; }
   if (menuOpen) return;
   if (e.code === 'KeyF') { P.fly = !P.fly; P.vy = 0; }
-  if (e.code === 'KeyE') { if (shipNear()) boardShip(); else usePower(); }
+  if (e.code === 'KeyE') { if (flying) endFlight(); else if (shipNear()) boardShip(); else usePower(); }
   if (e.code === 'KeyQ') secondaryDown();
   if (e.code >= 'Digit1' && e.code <= 'Digit9') selectSlot(+e.code.slice(5) - 1);
 });
