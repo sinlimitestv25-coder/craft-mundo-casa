@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Voxel Mundo</title>
+<meta name="claude:search" content="Juego 3D de bloques tipo Minecraft que corre en el navegador. Caminas por un terreno generado, cambias entre primera y tercera persona, y rompes y colocas bloques de colores lisos (low-poly). Sandbox voxel.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#9ccfff;font-family:system-ui,sans-serif;user-select:none}
+  #c{position:fixed;inset:0;width:100%;height:100%;display:block}
+  #cross{position:fixed;left:50%;top:50%;width:22px;height:22px;transform:translate(-50%,-50%);pointer-events:none;mix-blend-mode:difference}
+  #cross:before,#cross:after{content:"";position:absolute;background:#fff}
+  #cross:before{left:10px;top:2px;width:2px;height:18px}
+  #cross:after{top:10px;left:2px;height:2px;width:18px}
+  #hotbar{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);display:flex;gap:4px;padding:4px;background:rgba(0,0,0,.45);border-radius:6px}
+  .slot{width:46px;height:46px;border:3px solid rgba(255,255,255,.25);border-radius:4px;position:relative;box-sizing:border-box;padding:5px;cursor:pointer}
+  .slot.on{border-color:#fff;background:rgba(255,255,255,.2)}
+  .slot .sw{width:100%;height:100%;border-radius:2px;box-shadow:inset 0 -6px 0 rgba(0,0,0,.18)}
+  .slot span{position:absolute;top:0;left:3px;font-size:10px;color:#fff;text-shadow:0 1px 2px #000}
+  #bname{position:fixed;bottom:76px;left:50%;transform:translateX(-50%);color:#fff;font-size:15px;text-shadow:0 1px 3px #000;pointer-events:none}
+  .slot.empty .sw{opacity:.35}
+  .slot .cnt{position:absolute;right:3px;bottom:1px;font-size:12px;color:#fff;text-shadow:0 1px 2px #000,0 0 3px #000}
+  #mine{display:none;position:fixed;left:50%;top:calc(50% + 26px);width:80px;height:7px;transform:translateX(-50%);background:rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.7);border-radius:4px;overflow:hidden;pointer-events:none}
+  #mine i{display:block;height:100%;background:#ffd666}
+  #items{position:fixed;top:34px;left:12px;color:#fff;font-size:13px;text-shadow:0 1px 3px #000;pointer-events:none}
+  #craft{display:none;position:fixed;inset:0;align-items:center;justify-content:center;background:rgba(10,20,40,.55);z-index:5}
+  #craft .box{width:340px;padding:20px 22px;background:rgba(20,28,40,.95);border:2px solid rgba(255,255,255,.25);border-radius:12px;color:#fff}
+  #craft h2{margin:0 0 4px;font-size:22px}
+  #craft p{margin:0 0 12px;font-size:12px;opacity:.7}
+  .rec{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid rgba(255,255,255,.15);font-size:14px;line-height:1.5}
+  .rec .y{color:#8be28b}.rec .n{color:#ff8f8f}
+  .rec button,#craftclose{background:#3fa34d;color:#fff;border:0;border-radius:6px;padding:8px 14px;font-size:14px;cursor:pointer}
+  .rec button:disabled{background:#555;color:#aaa;cursor:default}
+  #craftclose{background:#444;margin-top:12px;width:100%}
+  #hud{position:fixed;top:10px;left:12px;color:#fff;font-size:13px;line-height:1.5;text-shadow:0 1px 3px #000;pointer-events:none}
+  #overlay{position:fixed;inset:0;background:rgba(10,20,40,.62);display:flex;align-items:center;justify-content:center;cursor:pointer;color:#fff;text-align:center}
+  #overlay .box{max-width:460px;padding:28px 34px;background:rgba(0,0,0,.45);border-radius:12px}
+  #overlay h1{margin:0 0 6px;font-size:34px}
+  #overlay p{margin:6px 0;opacity:.9}
+  #overlay table{margin:14px auto 0;text-align:left;font-size:14px;border-spacing:0 3px}
+  #overlay td:first-child{padding-right:18px;color:#ffd666;font-weight:600}
+  #overlay .go{margin-top:16px;font-size:18px;font-weight:700;background:#3fa34d;display:inline-block;padding:10px 26px;border-radius:8px}
+  #fb{display:none;position:fixed;top:10px;right:12px;max-width:260px;color:#fff;font-size:12px;background:rgba(0,0,0,.5);padding:8px 10px;border-radius:6px}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="cross"></div>
+<div id="mine"><i></i></div>
+<div id="bname"></div>
+<div id="hotbar"></div>
+<div id="hud"><span id="mode"></span> · <span id="fps"></span></div>
+<div id="items"></div>
+<div id="craft"><div class="box"><h2>Construir</h2><p>Tecla C para cerrar. Madera: rompe árboles. Piedra: rompe rocas.</p><div id="craftlist"></div><button id="craftclose">Cerrar</button></div></div>
+<div id="fb">El navegador no permitió capturar el mouse. Mira con las flechas del teclado; mantén clic izq. para romper, clic der. para colocar.</div>
+<div id="overlay"><div class="box">
+  <h1>Voxel Mundo</h1>
+  <p>Empiezas con la mano: tierra, arena, pasto y madera se rompen igual. La piedra pide un pico.</p>
+  <table>
+    <tr><td>W A S D</td><td>Moverse</td></tr>
+    <tr><td>Mouse</td><td>Mirar</td></tr>
+    <tr><td>Espacio</td><td>Saltar (en vuelo: subir)</td></tr>
+    <tr><td>Ctrl</td><td>Correr</td></tr>
+    <tr><td>F5 o V</td><td>Primera ↔ tercera persona</td></tr>
+    <tr><td>Clic izq. (mantener)</td><td>Romper y juntar el material</td></tr>
+    <tr><td>Clic der.</td><td>Colocar (gasta 1 del material)</td></tr>
+    <tr><td>1–9 o rueda</td><td>Elegir bloque</td></tr>
+    <tr><td>C</td><td>Construir (palos, pico, hacha)</td></tr>
+    <tr><td>Clic en monstruo</td><td>Pegarle (con la mano o herramienta)</td></tr>
+    <tr><td>F</td><td>Modo vuelo (Shift baja)</td></tr>
+    <tr><td>Esc</td><td>Pausar</td></tr>
+  </table>
+  <div class="go">Clic para jugar</div>
+</div></div>
+<script>/*BUNDLE*/</script>
+</body>
+</html>
