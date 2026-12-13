@@ -117,6 +117,11 @@
   body.touch #power.passive{width:auto;height:auto;border-radius:10px;padding:6px 10px;flex-direction:row;gap:6px}
   body.touch #power.passive .ic{font-size:18px}
   #shieldfx{position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 0 90px 28px rgba(90,160,255,.75);border:3px solid rgba(160,205,255,.8);opacity:0;z-index:2;box-sizing:border-box}
+  #bBoard{display:none;position:fixed;left:50%;bottom:130px;transform:translateX(-50%);z-index:4;background:#3fa34d;color:#fff;border:2px solid #fff;border-radius:12px;padding:12px 22px;font-size:18px;font-weight:700;cursor:pointer;box-shadow:0 0 16px rgba(127,233,255,.9)}
+  body.touch #bBoard{bottom:24px}
+  #flyhud{display:none;position:fixed;left:50%;top:120px;transform:translateX(-50%);z-index:4;background:rgba(0,0,0,.55);color:#7fe9ff;font-weight:700;font-size:16px;padding:6px 14px;border-radius:10px;pointer-events:none;white-space:nowrap}
+  body.touch #flyhud{top:104px;font-size:13px}
+  #shipfx{display:none;position:fixed;inset:0;pointer-events:none;z-index:2;box-shadow:inset 0 0 0 10px rgba(60,70,85,.9),inset 0 0 120px 30px rgba(127,233,255,.35)}
   #hurt{position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 0 120px 40px rgba(220,0,0,.8);opacity:0;z-index:2}
   #dead{display:none;position:fixed;inset:0;background:rgba(120,0,0,.6);color:#fff;font-size:38px;font-weight:700;align-items:center;justify-content:center;text-align:center;z-index:9;pointer-events:none}
   body.touch #hearts{bottom:auto;top:54px;font-size:18px}
@@ -139,13 +144,16 @@
 <div id="cross"></div>
 <div id="hearts"></div>
 <div id="hurt"></div>
+<div id="shipfx"></div>
+<div id="flyhud"></div>
+<button id="bBoard">🚀 Subir a la nave</button>
 <div id="shieldfx"></div>
 <button id="power"><i></i><span class="ic"></span><span class="tx"><span class="nm"></span><span class="ds"></span></span></button>
 <div id="dead">Te derrotaron<br><small style="font-size:16px;font-weight:400">Reapareces en el inicio con tu inventario</small></div>
 <div id="mine"><i></i></div>
 <div id="bname"></div>
 <div id="hotbar"></div>
-<div id="hud"><span id="mode"></span> · <span id="fps"></span></div>
+<div id="hud"><span id="mode"></span> · <span id="fps"></span> · Zombis <span id="kills">0</span>/3</div>
 <div id="items"></div>
 <div id="craft"><div class="box"><h2>Construir</h2><p>Tecla C para cerrar. Madera: rompe árboles. Piedra: rompe rocas.</p><div id="craftlist"></div><button id="craftclose">Cerrar</button></div></div>
 <div id="touch"><div id="lookpad"></div>
@@ -172,7 +180,8 @@
     <tr><td>Clic der.</td><td>Colocar (gasta 1 del material)</td></tr>
     <tr><td>1–9 o rueda</td><td>Elegir bloque</td></tr>
     <tr><td>C</td><td>Construir (palos, pico, hacha)</td></tr>
-    <tr><td>E</td><td>Poder de tu armadura</td></tr>
+    <tr><td>E</td><td>Poder de tu armadura (o subir a la nave)</td></tr>
+    <tr><td>3 zombis</td><td>Llega una nave: 10 s de vuelo (S frena)</td></tr>
     <tr><td>Clic en monstruo</td><td>Pegarle (con la mano o herramienta)</td></tr>
     <tr><td>F</td><td>Modo vuelo (Shift baja)</td></tr>
     <tr><td>Esc</td><td>Pausar</td></tr>

@@ -433,7 +433,7 @@ function physics(dt) {
   if (P.fly) {
     P.vy = ((keys.Space ? 1 : 0) - (keys.ShiftLeft || keys.ShiftRight ? 1 : 0)) * 9;
   } else {
-    P.vy = Math.max(P.vy - 28 * dt, -30);
+    P.vy = Math.max(P.vy - 28 * dt, glideT > 0 ? -3 : -30);
     if (P.ground && keys.Space) { P.vy = 8.6; P.ground = false; }
   }
   // X
@@ -558,6 +558,8 @@ function damagePlayer(n) {
   if (hp <= 0) { deadT = 2.2; deadEl.style.display = 'flex'; mining = false; }
 }
 function respawn() {
+  if (flying) { flying = false; flyT = 0; removeShip(); }
+  glideT = 0;
   hp = MAX_HP; invuln = 2; deadT = 0; regenT = 0;
   deadEl.style.display = 'none';
   placeAtSpawn();
@@ -634,7 +636,11 @@ function hitMonster(m, dx, dz, dmg) {
   const kb = dmg >= 2 ? 9 : 6;
   m.kx = (dx / l) * kb; m.kz = (dz / l) * kb; m.vy = dmg >= 2 ? 6.5 : 5;
   drawHearts(m);
-  if (m.hp <= 0) { removeMonster(m); spawnT = 6; }
+  if (m.hp <= 0) {
+    removeMonster(m); spawnT = 6;
+    kills++;
+    if (kills >= KILLS_NEEDED) { kills = 0; spawnShip(); } else flash('Zombis derrotados: ' + kills + '/' + KILLS_NEEDED);
+  }
 }
 function updateMonsters(dt) {
   if (monsters.length < MAX_MONSTERS) { spawnT -= dt; if (spawnT <= 0) { spawnMonster(); spawnT = 1.5; } }
@@ -703,7 +709,7 @@ function shootBeam(from, to, color, w) {
 }
 function usePower() {
   const pw = POWERS[curSkin];
-  if (!pw || pw.passive || !active() || deadT > 0 || powerCd > 0) return;
+  if (!pw || pw.passive || !active() || deadT > 0 || powerCd > 0 || flying) return;
   const eye = [P.x, P.y + EYE, P.z], d = lookDir();
   if (curSkin === 'rojo' || curSkin === 'spider') {
     const range = curSkin === 'rojo' ? 25 : 18;
@@ -728,6 +734,109 @@ function usePower() {
   startSwing();
 }
 powerEl.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); usePower(); });
+
+/* ---------- Nave (aparece al derrotar 3 zombis; 10 s de vuelo) ---------- */
+const KILLS_NEEDED = 3, SHIP_WAIT = 60, FLY_TIME = 10, FLY_SPEED = 17;
+let kills = 0, ship = null, flying = false, flyT = 0, glideT = 0;
+const killsEl = document.getElementById('kills');
+const bBoard = document.getElementById('bBoard');
+const flyHud = document.getElementById('flyhud');
+const shipFx = document.getElementById('shipfx');
+function makeShip() {
+  const g = new Group();
+  const add = (w, h, d, c, x, y, z) => {
+    const m = new Mesh(new BoxGeometry(w, h, d), new MeshBasicMaterial({ color: c }));
+    m.position.set(x, y, z); g.add(m); return m;
+  };
+  add(1.6, 0.7, 4.2, 0x8c95a3, 0, 0.55, 0);          // cuerpo
+  add(1.0, 0.5, 1.3, 0x6e7785, 0, 0.5, -2.6);         // nariz
+  add(1.0, 0.45, 1.3, 0x59b8ff, 0, 1.0, -1.1);        // cabina
+  add(4.8, 0.12, 1.9, 0x6e7785, 0, 0.5, 0.7);         // alas
+  add(4.8, 0.14, 0.35, 0xc4282d, 0, 0.5, 1.15);       // franja roja
+  add(0.5, 0.15, 1.9, 0x2b4f9c, -2.3, 0.5, 0.7);      // puntas azules
+  add(0.5, 0.15, 1.9, 0x2b4f9c, 2.3, 0.5, 0.7);
+  add(0.3, 0.03, 2.2, 0xc4282d, 0, 0.92, 0.4);        // franja del techo
+  add(0.12, 0.9, 1.0, 0x2b4f9c, -0.7, 1.1, 1.8);      // aletas de cola
+  add(0.12, 0.9, 1.0, 0x2b4f9c, 0.7, 1.1, 1.8);
+  add(0.6, 0.55, 0.9, 0x444a55, -1.3, 0.5, 1.5);      // motores
+  add(0.6, 0.55, 0.9, 0x444a55, 1.3, 0.5, 1.5);
+  add(0.42, 0.42, 0.1, 0x7fe9ff, -1.3, 0.5, 1.98);
+  add(0.42, 0.42, 0.1, 0x7fe9ff, 1.3, 0.5, 1.98);
+  const beacon = new Mesh(new BoxGeometry(0.3, 60, 0.3), new MeshBasicMaterial({ color: 0x7fe9ff, transparent: true, opacity: 0.35, depthWrite: false }));
+  beacon.position.y = 30; g.add(beacon);
+  g.userData.beacon = beacon;
+  return g;
+}
+function removeShip() {
+  if (!ship) return;
+  scene.remove(ship.g);
+  ship.g.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+  ship = null;
+}
+function spawnShip() {
+  removeShip();
+  const a = yaw;
+  const x = Math.floor(P.x - Math.sin(a) * 8), z = Math.floor(P.z - Math.cos(a) * 8);
+  let y = H - 1;
+  while (y > 0 && !get(x, y, z)) y--;
+  const g = makeShip();
+  g.position.set(x + 0.5, y + 0.9, z + 0.5);
+  g.rotation.y = a + Math.PI;                    // la nariz mira hacia ti
+  scene.add(g);
+  ship = { g, x: x + 0.5, y: y + 1, z: z + 0.5, t: SHIP_WAIT };
+  flash('\u00A1Lleg\u00F3 la nave! Ac\u00E9rcate y toca Subir');
+}
+function shipNear() {
+  return !!ship && !flying && deadT <= 0 && Math.hypot(P.x - ship.x, P.z - ship.z) < 4 && Math.abs(P.y - ship.y) < 3.5;
+}
+function boardShip() {
+  if (!shipNear()) return;
+  flying = true; flyT = FLY_TIME; mining = false;
+  P.x = ship.x; P.z = ship.z; P.y = ship.y + 0.4; P.vx = P.vy = P.vz = 0;
+  if (collides(P.x, P.y, P.z)) unstick();
+  ship.g.userData.beacon.visible = false;
+  ship.g.rotation.set(0, yaw, 0);
+  flash('\u00A1Despegando! ' + FLY_TIME + ' s de vuelo');
+}
+function endFlight() {
+  flying = false; flyT = 0; glideT = 10;
+  removeShip();
+  flash('La nave se fue. Planeas hasta el suelo');
+}
+function flightStep(dt) {
+  const d = lookDir();
+  const sp = keys.KeyS ? 0 : FLY_SPEED;
+  const nx = P.x + d[0] * sp * dt;
+  if (!collides(nx, P.y, P.z)) P.x = nx;
+  const nz = P.z + d[2] * sp * dt;
+  if (!collides(P.x, P.y, nz)) P.z = nz;
+  const ny = Math.min(H - 3, Math.max(1, P.y + d[1] * sp * dt));
+  if (!collides(P.x, ny, P.z)) P.y = ny;
+  P.vx = P.vy = P.vz = 0; P.ground = false;
+}
+function updateShip(dt, now) {
+  killsEl.textContent = kills;
+  if (ship && !flying) {
+    ship.t -= dt;
+    ship.g.visible = ship.t > 8 || Math.floor(now / 250) % 2 === 0;
+    ship.g.position.y = ship.y - 0.1 + Math.sin(now / 500) * 0.06;
+    ship.g.rotation.y += dt * 0.15;
+    if (ship.t <= 0) { removeShip(); flash('La nave se fue'); }
+  }
+  if (flying) {
+    if (active()) flyT -= dt;
+    ship.g.visible = third;
+    ship.g.position.set(P.x, P.y + 0.1, P.z);
+    ship.g.rotation.set(pitch * 0.8, yaw, 0, 'YXZ');
+    if (flyT <= 0) endFlight();
+  }
+  if (glideT > 0) { glideT -= dt; if (P.ground) glideT = 0; }
+  bBoard.style.display = shipNear() && active() ? 'block' : 'none';
+  flyHud.style.display = flying ? 'block' : 'none';
+  if (flying) flyHud.textContent = '\uD83D\uDE80 ' + Math.max(0, Math.ceil(flyT)) + ' s \u00B7 mira hacia donde ir \u00B7 S frena';
+  shipFx.style.display = flying && !third ? 'block' : 'none';
+}
+bBoard.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); boardShip(); });
 
 /* ---------- UI ---------- */
 const hotbarEl = document.getElementById('hotbar');
@@ -933,7 +1042,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyC' && (locked || fallback || menuOpen)) { setMenu(!menuOpen); return; }
   if (menuOpen) return;
   if (e.code === 'KeyF') { P.fly = !P.fly; P.vy = 0; }
-  if (e.code === 'KeyE') usePower();
+  if (e.code === 'KeyE') { if (shipNear()) boardShip(); else usePower(); }
   if (e.code >= 'Digit1' && e.code <= 'Digit9') selectSlot(+e.code.slice(5) - 1);
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
@@ -1013,12 +1122,13 @@ function frame(now) {
   }
   if (deadT > 0) { for (const k in keys) keys[k] = false; }
   if (!isFinite(P.x + P.y + P.z)) placeAtSpawn();
-  else if (!P.fly && collides(P.x, P.y, P.z)) unstick();
+  else if (!P.fly && !flying && collides(P.x, P.y, P.z)) unstick();
   updateWorld(5);
   if (editsDirty && now - lastWorldSave > 3000) { saveEdits(); lastWorldSave = now; }
   let moving = false;
   const n = Math.max(1, Math.ceil(dt / 0.016));
-  for (let i = 0; i < n; i++) moving = physics(dt / n);
+  if (flying) { moving = true; if (active()) for (let i = 0; i < n; i++) flightStep(dt / n); }
+  else for (let i = 0; i < n; i++) moving = physics(dt / n);
 
   // Cámara
   const eye = [P.x, P.y + EYE, P.z];
@@ -1026,7 +1136,7 @@ function frame(now) {
   let cam = eye;
   if (third) {
     const sg = front ? 1 : -1;            // de frente: la cámara va delante y mira hacia ti
-    const maxD = front ? 3.4 : 4.2;
+    const maxD = flying ? 7 : front ? 3.4 : 4.2;
     let dist = maxD;
     for (let t = 0.3; t <= maxD; t += 0.1) {
       if (solid(Math.floor(eye[0] + sg * d[0] * t), Math.floor(eye[1] + sg * d[1] * t), Math.floor(eye[2] + sg * d[2] * t))) { dist = Math.max(0.3, t - 0.25); break; }
@@ -1037,7 +1147,7 @@ function frame(now) {
   if (front) camera.rotation.set(-pitch, yaw + Math.PI, 0); else camera.rotation.set(pitch, yaw, 0);
 
   // Modelo
-  model.visible = third;
+  model.visible = third && !flying;
   if (third) {
     model.position.set(P.x, P.y, P.z);
     model.rotation.y = yaw;
@@ -1049,12 +1159,13 @@ function frame(now) {
   }
 
   // Bloque apuntado
-  target = active() ? raycast(eye, d, REACH) : null;
+  target = active() && !flying ? raycast(eye, d, REACH) : null;
   hl.visible = !!target && !front;
   if (target) hl.position.set(target.pos[0] + 0.5, target.pos[1] + 0.5, target.pos[2] + 0.5);
 
   // Monstruos: apuntar y pegar (con cualquier herramienta o la mano)
   updateMonsters(dt);
+  updateShip(dt, now);
   powerCd = Math.max(0, powerCd - dt);
   shieldT = Math.max(0, shieldT - dt);
   powerFill.style.width = (POWERS[curSkin].passive ? 0 : (powerCd / powerMax) * 100) + '%';
@@ -1124,7 +1235,7 @@ function frame(now) {
 
   renderer.clear();
   renderer.render(scene, camera);
-  if (!third) {
+  if (!third && !flying) {
     renderer.clearDepth();
     renderer.render(handScene, handCam);
   }
@@ -1367,4 +1478,4 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
 }
 
 // Útil para pruebas
-window.__game = { hitMonster, usePower, applySkin, saveEdits, edits, chunkMeshes, chunks, heightAt, SPAWN, get RD() { return RD; }, get shieldT() { return shieldT; }, get powerCd() { return powerCd; }, placeAtSpawn, unstick, damagePlayer, get hp() { return hp; }, get deadT() { return deadT; }, saveCurrent, get current() { return current; }, get users() { return users; }, switchUser, set, P, monsters, spawnMonster, get held() { return held; }, get hasPick() { return hasPick; }, items, get hasAxe() { return hasAxe; }, breakTime, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, setThird, setView, get viewMode() { return viewMode; }, keys, get target() { return target; }, enterFallback, breakBlock, placeBlock, get: get, inv, setSel: (i) => selectSlot(i) };
+window.__game = { get kills() { return kills; }, get ship() { return ship; }, get flying() { return flying; }, get flyT() { return flyT; }, boardShip, shipNear, spawnShip, hitMonster, usePower, applySkin, saveEdits, edits, chunkMeshes, chunks, heightAt, SPAWN, get RD() { return RD; }, get shieldT() { return shieldT; }, get powerCd() { return powerCd; }, placeAtSpawn, unstick, damagePlayer, get hp() { return hp; }, get deadT() { return deadT; }, saveCurrent, get current() { return current; }, get users() { return users; }, switchUser, set, P, monsters, spawnMonster, get held() { return held; }, get hasPick() { return hasPick; }, items, get hasAxe() { return hasAxe; }, breakTime, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, setThird, setView, get viewMode() { return viewMode; }, keys, get target() { return target; }, enterFallback, breakBlock, placeBlock, get: get, inv, setSel: (i) => selectSlot(i) };
