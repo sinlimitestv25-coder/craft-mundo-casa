@@ -193,7 +193,7 @@ const head = part(0.5, 0.5, 0.5, 0xf0c39a, 0, 1.55, 0);
 part(0.5, 0.14, 0.52, 0x5a3a1e, 0, 1.78, 0.0);                // pelo
 part(0.08, 0.08, 0.02, 0x222222, -0.12, 1.58, -0.255);          // ojos
 part(0.08, 0.08, 0.02, 0x222222, 0.12, 1.58, -0.255);
-part(0.5, 0.7, 0.28, 0x3b82c4, 0, 0.95, 0);                   // torso
+const torso = part(0.5, 0.7, 0.28, 0x3b82c4, 0, 0.95, 0);                   // torso
 const armL = part(0.2, 0.7, 0.22, 0x3b82c4, -0.36, 1.3, 0, true);
 const armR = part(0.2, 0.7, 0.22, 0x3b82c4, 0.36, 1.3, 0, true);
 function makeAxe() {
@@ -219,7 +219,7 @@ function makePick() {
   g.add(handle, head, tipA, tipB);
   return g;
 }
-let axe3, handAxe, pick3, handPick;
+let axe3, handAxe, pick3, handPick, handSleeve;
 {
   axe3 = makeAxe();
   axe3.scale.setScalar(0.9);
@@ -238,8 +238,8 @@ const handScene = new Scene();
 const handCam = new PerspectiveCamera(60, 1, 0.05, 10);
 const hand = new Group();
 {
-  const sleeve = new Mesh(new BoxGeometry(0.17, 0.17, 0.5), new MeshBasicMaterial({ color: 0x3b82c4 }));
-  sleeve.position.set(0, 0, -0.25);
+  handSleeve = new Mesh(new BoxGeometry(0.17, 0.17, 0.5), new MeshBasicMaterial({ color: 0x3b82c4 }));
+  handSleeve.position.set(0, 0, -0.25);
   const skin = new Mesh(new BoxGeometry(0.17, 0.17, 0.2), new MeshBasicMaterial({ color: 0xf0c39a }));
   skin.position.set(0, 0, -0.6);
   handAxe = makeAxe();
@@ -248,7 +248,7 @@ const hand = new Group();
   handPick = makePick();
   handPick.position.set(0, 0.03, -0.62);
   handPick.rotation.set(0.2, 0, 0);
-  hand.add(sleeve, skin, handAxe, handPick);
+  hand.add(handSleeve, skin, handAxe, handPick);
 }
 hand.scale.setScalar(0.72);
 handScene.add(hand);
@@ -576,7 +576,7 @@ function renderCraft() {
       if (!r.needs.every(([k, n]) => have(k) >= n) || r.done()) return;
       r.needs.forEach(([k, n]) => take(k, n));
       r.give();
-      updateHotbar(); updateItems(); renderCraft();
+      updateHotbar(); updateItems(); renderCraft(); saveCurrent();
     });
     row.append(txt, btn);
     craftList.appendChild(row);
@@ -614,12 +614,13 @@ function lockPointer() {
 }
 function enterFallback() {
   fallback = true;
+  document.body.classList.add('fb');
   overlay.style.display = 'none';
   document.getElementById('fb').style.display = touchMode ? 'none' : 'block';
 }
 document.addEventListener('pointerlockchange', () => {
   locked = document.pointerLockElement === canvas;
-  if (locked) { fallback = false; document.getElementById('fb').style.display = 'none'; }
+  if (locked) { fallback = false; document.body.classList.remove('fb'); document.getElementById('fb').style.display = 'none'; }
   overlay.style.display = (locked || fallback || menuOpen) ? 'none' : 'flex';
 });
 document.addEventListener('pointerlockerror', enterFallback);
@@ -677,6 +678,7 @@ if (touchMode) {
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('wheel', (e) => { if (active()) selectSlot(sel + (e.deltaY > 0 ? 1 : -1)); }, { passive: true });
 addEventListener('keydown', (e) => {
+  if (e.target && e.target.tagName === 'INPUT') return; // escribiendo el alias
   if (['Space', 'F5', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
   if (e.repeat) return;
   keys[e.code] = true;
@@ -720,6 +722,7 @@ function frame(now) {
   fpsAcc += dt; fpsN++;
   if (fpsAcc > 0.5) { fpsEl.textContent = Math.round(fpsN / fpsAcc) + ' FPS'; fpsAcc = 0; fpsN = 0; }
 
+  if (idle) { yaw += dt * 0.12; pitch = -0.18; }
   if (fallback) {
     if (keys.ArrowLeft) yaw += 2 * dt;
     if (keys.ArrowRight) yaw -= 2 * dt;
@@ -825,5 +828,161 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 
+
+/* ---------- Usuarios (se guardan en este dispositivo) ---------- */
+const LS_KEY = 'craftmundo.users.v1';
+const COLORS = [0x3b82c4, 0xd14b43, 0x3fa34d, 0xe5b92e, 0x8a5cc7, 0xe8802f];
+const hexCss = (c) => '#' + c.toString(16).padStart(6, '0');
+const num = (v) => Math.max(0, Math.floor(Number(v) || 0));
+let storageOk = true, memUsers = null;
+function loadUsers() {
+  try {
+    const r = localStorage.getItem(LS_KEY);
+    const a = r ? JSON.parse(r) : null;
+    if (Array.isArray(a) && a.length === 3) return a;
+  } catch (e) { storageOk = false; }
+  return memUsers || [null, null, null];
+}
+let users = loadUsers();
+function saveUsers() {
+  memUsers = users;
+  try { localStorage.setItem(LS_KEY, JSON.stringify(users)); storageOk = true; } catch (e) { storageOk = false; }
+}
+let current = -1, creating = -1, confirmDel = -1, newColor = COLORS[0], idle = true;
+const profilesEl = document.getElementById('profiles');
+const cardsEl = document.getElementById('cards');
+const noteEl = document.getElementById('pnote');
+const helloEl = document.getElementById('hello');
+
+function setPlayerColor(c) {
+  torso.material.color.setHex(c);
+  armL.material.color.setHex(c);
+  armR.material.color.setHex(c);
+  handSleeve.material.color.setHex(c);
+}
+function applyProfile(u) {
+  for (const id of HOTBAR) inv[id] = num(u.inv && u.inv[id]);
+  items.palo = num(u.palo);
+  hasAxe = !!u.hasAxe; hasPick = !!u.hasPick;
+  held = hasPick ? 'pick' : hasAxe ? 'axe' : 'none';
+  setPlayerColor(COLORS.includes(u.color) ? u.color : COLORS[0]);
+  updateItems();
+  selectSlot(num(u.sel) % HOTBAR.length);
+}
+function saveCurrent() {
+  if (current < 0 || !users[current]) return;
+  const u = users[current];
+  u.inv = {}; for (const id of HOTBAR) u.inv[id] = inv[id];
+  u.palo = items.palo; u.hasAxe = hasAxe; u.hasPick = hasPick; u.sel = sel;
+  u.updated = Date.now();
+  saveUsers();
+}
+function summary(u) {
+  const bits = [];
+  if (u.hasPick) bits.push('Pico ✔');
+  if (u.hasAxe) bits.push('Hacha ✔');
+  const total = HOTBAR.reduce((a, id) => a + num(u.inv && u.inv[id]), 0) + num(u.palo);
+  if (total > 0) bits.push(total + ' items');
+  return bits.length ? bits.join(' · ') : 'Recién empieza';
+}
+function selectUser(i) {
+  current = i;
+  applyProfile(users[i]);
+  profilesEl.style.display = 'none';
+  idle = false;
+  pitch = -0.1;
+  helloEl.textContent = 'Hola, ' + users[i].name;
+  overlay.style.display = 'flex';
+}
+function switchUser() {
+  saveCurrent();
+  current = -1; idle = true; creating = -1; confirmDel = -1;
+  mining = false;
+  for (const k in keys) keys[k] = false;
+  fallback = false; document.body.classList.remove('fb');
+  if (document.pointerLockElement) document.exitPointerLock();
+  overlay.style.display = 'none';
+  profilesEl.style.display = 'flex';
+  renderProfiles();
+}
+function pauseGame() {
+  saveCurrent();
+  mining = false;
+  for (const k in keys) keys[k] = false;
+  fallback = false; document.body.classList.remove('fb');
+  if (document.pointerLockElement) document.exitPointerLock();
+  overlay.style.display = 'flex';
+}
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+function renderProfiles() {
+  cardsEl.innerHTML = '';
+  let focusInput = null;
+  users.forEach((u, i) => {
+    const card = el('div', 'ucard' + (u ? '' : ' empty'));
+    if (!u && creating === i) {
+      card.classList.remove('empty');
+      const inp = el('input');
+      inp.type = 'text'; inp.maxLength = 14; inp.placeholder = 'Tu alias'; inp.autocomplete = 'off';
+      const cols = el('div', 'cols');
+      COLORS.forEach((c) => {
+        const b = el('button', c === newColor ? 'sel' : '');
+        b.style.background = hexCss(c);
+        b.title = 'Color';
+        b.addEventListener('click', (e) => { e.stopPropagation(); newColor = c; cols.querySelectorAll('button').forEach((x) => x.classList.remove('sel')); b.classList.add('sel'); });
+        cols.appendChild(b);
+      });
+      const ok = () => {
+        const name = inp.value.trim().slice(0, 14);
+        if (!name) { inp.classList.add('bad'); inp.focus(); return; }
+        users[i] = { name, color: newColor, inv: {}, palo: 0, hasAxe: false, hasPick: false, sel: 0, updated: Date.now() };
+        saveUsers();
+        creating = -1;
+        selectUser(i);
+      };
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') ok(); });
+      const btns = el('div', 'btns');
+      const bOk = el('button', 'act', 'Crear');
+      bOk.addEventListener('click', (e) => { e.stopPropagation(); ok(); });
+      const bNo = el('button', 'act gray', 'Cancelar');
+      bNo.addEventListener('click', (e) => { e.stopPropagation(); creating = -1; renderProfiles(); });
+      btns.append(bOk, bNo);
+      card.append(el('div', 'sm', 'Nuevo usuario'), inp, cols, btns);
+      focusInput = inp;
+    } else if (!u) {
+      card.append(el('div', 'plus', '+'), el('div', 'nm', 'Nuevo usuario'));
+      card.addEventListener('click', () => { creating = i; confirmDel = -1; newColor = COLORS[i % COLORS.length]; renderProfiles(); });
+    } else if (confirmDel === i) {
+      card.append(el('div', 'nm', '¿Borrar a ' + u.name + '?'), el('div', 'sm', 'Se pierde su progreso'));
+      const btns = el('div', 'btns');
+      const yes = el('button', 'act red', 'Sí, borrar');
+      yes.addEventListener('click', (e) => { e.stopPropagation(); users[i] = null; saveUsers(); confirmDel = -1; renderProfiles(); });
+      const no = el('button', 'act gray', 'No');
+      no.addEventListener('click', (e) => { e.stopPropagation(); confirmDel = -1; renderProfiles(); });
+      btns.append(yes, no);
+      card.appendChild(btns);
+    } else {
+      const av = el('div', 'av'); av.style.background = hexCss(COLORS.includes(u.color) ? u.color : COLORS[0]);
+      const del = el('button', 'del', 'Borrar');
+      del.addEventListener('click', (e) => { e.stopPropagation(); confirmDel = i; creating = -1; renderProfiles(); });
+      card.append(av, el('div', 'nm', u.name), el('div', 'sm', summary(u)), del);
+      card.addEventListener('click', () => selectUser(i));
+    }
+    cardsEl.appendChild(card);
+  });
+  noteEl.textContent = storageOk ? 'Tu progreso se guarda solo en este dispositivo.' : 'Este navegador no permite guardar: el progreso se perderá al cerrar la página.';
+  if (focusInput) setTimeout(() => focusInput.focus(), 30);
+}
+document.getElementById('switchUser').addEventListener('click', (e) => { e.stopPropagation(); switchUser(); });
+document.getElementById('bMenu').addEventListener('click', (e) => { e.stopPropagation(); pauseGame(); });
+setInterval(saveCurrent, 5000);
+addEventListener('pagehide', saveCurrent);
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveCurrent(); });
+renderProfiles();
+
 // Útil para pruebas
-window.__game = { set, P, monsters, spawnMonster, get held() { return held; }, get hasPick() { return hasPick; }, items, get hasAxe() { return hasAxe; }, breakTime, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, setThird, keys, get target() { return target; }, enterFallback, breakBlock, placeBlock, get: get, inv, setSel: (i) => selectSlot(i) };
+window.__game = { saveCurrent, get current() { return current; }, get users() { return users; }, switchUser, set, P, monsters, spawnMonster, get held() { return held; }, get hasPick() { return hasPick; }, items, get hasAxe() { return hasAxe; }, breakTime, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, setThird, keys, get target() { return target; }, enterFallback, breakBlock, placeBlock, get: get, inv, setSel: (i) => selectSlot(i) };

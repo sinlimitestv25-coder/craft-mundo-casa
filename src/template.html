@@ -53,6 +53,33 @@
   body.touch .keys{display:none}
   .only-touch{display:none}
   body.touch .only-touch{display:block}
+  #overlay .hello{font-size:20px;color:#ffd666;font-weight:700}
+  #switchUser{margin-top:12px;background:rgba(255,255,255,.15);color:#fff;border:1px solid rgba(255,255,255,.4);border-radius:8px;padding:8px 16px;font-size:14px;cursor:pointer}
+  #bMenu{display:none;position:fixed;top:8px;right:10px;z-index:6;background:rgba(0,0,0,.45);color:#fff;border:2px solid rgba(255,255,255,.5);border-radius:8px;padding:8px 12px;font-size:14px;cursor:pointer}
+  body.touch #bMenu,body.fb #bMenu{display:block}
+  #fb{top:56px!important}
+  #profiles{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:rgba(10,20,40,.5);color:#fff;text-align:center;overflow:auto}
+  .pbox{padding:16px;max-width:760px}
+  .pbox h1{margin:0;font-size:34px}
+  .pbox>p{margin:4px 0 16px;font-size:18px;opacity:.9}
+  #cards{display:flex;gap:14px;justify-content:center;flex-wrap:wrap}
+  .ucard{width:200px;min-height:150px;box-sizing:border-box;padding:16px;background:rgba(0,0,0,.5);border:2px solid rgba(255,255,255,.3);border-radius:12px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}
+  .ucard:hover{border-color:#ffd666}
+  .ucard.empty{border-style:dashed}
+  .ucard .plus{font-size:40px;line-height:1;opacity:.7}
+  .ucard .av{width:44px;height:44px;border-radius:8px;border:2px solid rgba(255,255,255,.6)}
+  .ucard .nm{font-size:20px;font-weight:700;word-break:break-word}
+  .ucard .sm{font-size:12px;opacity:.8}
+  .ucard input{width:100%;box-sizing:border-box;padding:8px;border-radius:6px;border:2px solid transparent;font-size:16px;text-align:center}
+  .ucard input.bad{border-color:#ff6b6b}
+  .cols{display:flex;gap:6px;justify-content:center}
+  .cols button{width:26px;height:26px;border-radius:50%;border:2px solid transparent;cursor:pointer;padding:0}
+  .cols button.sel{border-color:#fff}
+  .ucard .btns{display:flex;gap:8px}
+  .ucard .act{background:#3fa34d;color:#fff;border:0;border-radius:6px;padding:7px 12px;font-size:13px;cursor:pointer}
+  .ucard .act.gray{background:#555}.ucard .act.red{background:#c0392b}
+  .ucard .del{font-size:11px;background:none;border:0;color:#ffb3b3;text-decoration:underline;cursor:pointer}
+  #pnote{margin-top:14px;font-size:12px;opacity:.75}
   #hud{position:fixed;top:10px;left:12px;color:#fff;font-size:13px;line-height:1.5;text-shadow:0 1px 3px #000;pointer-events:none}
   #overlay{position:fixed;inset:0;z-index:10;background:rgba(10,20,40,.62);display:flex;align-items:center;justify-content:center;cursor:pointer;color:#fff;text-align:center}
   #overlay .box{max-width:460px;padding:28px 34px;background:rgba(0,0,0,.45);border-radius:12px}
@@ -76,9 +103,12 @@
 <div id="touch"><div id="lookpad"></div>
 <div id="dpad"><button class="up" data-k="KeyW">▲</button><button class="lf" data-k="KeyA">◀</button><button class="rt" data-k="KeyD">▶</button><button class="dn" data-k="KeyS">▼</button></div>
 <div id="actions"><button id="bJump">Saltar</button><button id="bPlace">Colocar</button><button id="bBreak">Romper</button></div></div>
+<button id="bMenu">☰ Menú</button>
+<div id="profiles"><div class="pbox"><h1>Voxel Mundo</h1><p>¿Quién juega?</p><div id="cards"></div><div id="pnote"></div></div></div>
 <div id="fb">El navegador no permitió capturar el mouse. Mira con las flechas del teclado; mantén clic izq. para romper, clic der. para colocar.</div>
-<div id="overlay"><div class="box">
+<div id="overlay" style="display:none"><div class="box">
   <h1>Voxel Mundo</h1>
+  <p id="hello" class="hello"></p>
   <p>Empiezas con la mano: tierra, arena, pasto y madera se rompen igual. La piedra pide un pico.</p>
   <p class="only-touch">Flechas: moverte · Arrastra el dedo: mirar · Romper: mantén apretado · Colocar: toca · Barra de arriba: elegir bloque</p>
   <table class="keys">
@@ -95,7 +125,7 @@
     <tr><td>F</td><td>Modo vuelo (Shift baja)</td></tr>
     <tr><td>Esc</td><td>Pausar</td></tr>
   </table>
-  <div class="go">Clic para jugar</div>
+  <div class="go">Clic para jugar</div><br><button id="switchUser">Cambiar de usuario</button>
 </div></div>
 <script>/*BUNDLE*/</script>
 </body>
