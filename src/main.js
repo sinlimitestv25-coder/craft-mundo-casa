@@ -325,6 +325,19 @@ function boxHit(px, py, pz, hw, hh) {
   return false;
 }
 
+function placeAtSpawn() {
+  P.x = W / 2 + 0.5; P.z = D / 2 + 0.5; P.vx = P.vy = P.vz = 0;
+  let y = H - 1;
+  while (y > 0 && !get(Math.floor(P.x), y, Math.floor(P.z))) y--;
+  P.y = y + 1.01;
+}
+// Si el jugador queda dentro de un bloque, se lo saca hacia arriba (o vuelve al inicio)
+function unstick() {
+  for (let k = 1; k <= 80; k++) {
+    if (!collides(P.x, P.y + 0.1 * k, P.z)) { P.y += 0.1 * k; P.vy = 0; return; }
+  }
+  placeAtSpawn();
+}
 function physics(dt) {
   const f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0);
   const r = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
@@ -747,8 +760,12 @@ canvas.addEventListener('mousedown', (e) => {
 addEventListener('mouseup', (e) => { if (e.button === 0) mining = false; });
 
 /* ---------- Controles táctiles (celular) ---------- */
-const touchMode = matchMedia('(pointer: coarse)').matches || location.hash === '#touch';
-if (touchMode) {
+let touchMode = matchMedia('(pointer: coarse)').matches || matchMedia('(hover: none)').matches
+  || (navigator.maxTouchPoints > 0 && !matchMedia('(pointer: fine)').matches) || location.hash === '#touch';
+let touchReady = false;
+function initTouch() {
+  if (touchReady) return;
+  touchReady = true; touchMode = true;
   document.body.classList.add('touch');
   const hold = (el, onDown, onUp) => {
     const down = (e) => { e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (_) { /* nada */ } el.classList.add('on'); onDown(); };
@@ -780,6 +797,7 @@ if (touchMode) {
   pad.addEventListener('pointerup', endLook);
   pad.addEventListener('pointercancel', endLook);
 }
+if (touchMode) initTouch();
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('wheel', (e) => { if (active()) selectSlot(sel + (e.deltaY > 0 ? 1 : -1)); }, { passive: true });
 addEventListener('keydown', (e) => {
@@ -835,6 +853,8 @@ function frame(now) {
     if (keys.ArrowDown) pitch = Math.max(-1.55, pitch - 1.6 * dt);
   }
   if (deadT > 0) { for (const k in keys) keys[k] = false; }
+  if (!isFinite(P.x + P.y + P.z)) placeAtSpawn();
+  else if (!P.fly && collides(P.x, P.y, P.z)) unstick();
   let moving = false;
   const n = Math.max(1, Math.ceil(dt / 0.016));
   for (let i = 0; i < n; i++) moving = physics(dt / n);
@@ -1115,6 +1135,11 @@ function renderProfiles() {
   noteEl.textContent = storageOk ? 'Tu progreso se guarda solo en este dispositivo.' : 'Este navegador no permite guardar: el progreso se perderá al cerrar la página.';
   if (focusInput) setTimeout(() => focusInput.focus(), 30);
 }
+document.getElementById('goSpawn').addEventListener('click', (e) => {
+  e.stopPropagation();
+  placeAtSpawn();
+  const b = e.currentTarget; b.textContent = '\u00a1Listo! Toca Jugar'; setTimeout(() => { b.textContent = 'Volver al inicio'; }, 2000);
+});
 document.getElementById('switchUser').addEventListener('click', (e) => { e.stopPropagation(); switchUser(); });
 document.getElementById('bMenu').addEventListener('click', (e) => { e.stopPropagation(); pauseGame(); });
 setInterval(saveCurrent, 5000);
@@ -1143,10 +1168,11 @@ function toggleFullscreen() {
   } else goFullscreen();
 }
 const bFull = document.getElementById('bFull');
-if (touchMode && fsOK && !standalone) {
-  bFull.style.display = 'block';
-  bFull.addEventListener('click', (e) => { e.stopPropagation(); toggleFullscreen(); });
-}
+bFull.addEventListener('click', (e) => { e.stopPropagation(); toggleFullscreen(); });
+const showFs = () => { if (touchMode && fsOK && !standalone) bFull.style.display = 'block'; };
+showFs();
+// Si el navegador no avisó que es táctil, se activa al primer toque
+addEventListener('touchstart', () => { initTouch(); showFs(); }, { passive: true, once: true });
 // Instalar como app: Android (Chrome) ofrece el aviso; en iPhone se explica a mano.
 const installBtn = document.getElementById('installBtn');
 let installEvt = null;
@@ -1167,4 +1193,4 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
 }
 
 // Útil para pruebas
-window.__game = { damagePlayer, get hp() { return hp; }, get deadT() { return deadT; }, saveCurrent, get current() { return current; }, get users() { return users; }, switchUser, set, P, monsters, spawnMonster, get held() { return held; }, get hasPick() { return hasPick; }, items, get hasAxe() { return hasAxe; }, breakTime, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, setThird, setView, get viewMode() { return viewMode; }, keys, get target() { return target; }, enterFallback, breakBlock, placeBlock, get: get, inv, setSel: (i) => selectSlot(i) };
+window.__game = { placeAtSpawn, unstick, damagePlayer, get hp() { return hp; }, get deadT() { return deadT; }, saveCurrent, get current() { return current; }, get users() { return users; }, switchUser, set, P, monsters, spawnMonster, get held() { return held; }, get hasPick() { return hasPick; }, items, get hasAxe() { return hasAxe; }, breakTime, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, setThird, setView, get viewMode() { return viewMode; }, keys, get target() { return target; }, enterFallback, breakBlock, placeBlock, get: get, inv, setSel: (i) => selectSlot(i) };
