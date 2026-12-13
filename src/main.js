@@ -312,7 +312,7 @@ scene.add(hl);
 
 /* ---------- Estado ---------- */
 const P = { x: W / 2 + 0.5, y: 0, z: D / 2 + 0.5, vx: 0, vy: 0, vz: 0, ground: false, fly: false };
-let yaw = 0, pitch = -0.1, third = false, sel = 0;
+let yaw = 0, pitch = -0.1, third = false, front = false, sel = 0;
 const keys = {};
 let locked = false, fallback = false;
 
@@ -697,11 +697,19 @@ const mineBar = document.getElementById('mine');
 const mineFill = mineBar.firstElementChild;
 const overlay = document.getElementById('overlay');
 const modeEl = document.getElementById('mode');
-function setThird(v) {
-  third = v;
-  modeEl.textContent = third ? 'Tercera persona' : 'Primera persona';
+// Vistas: 0 = primera persona, 1 = tercera (de espalda), 2 = de frente (para ver la armadura)
+let viewMode = 0;
+const VIEW_NAMES = ['Primera persona', 'Tercera persona', 'De frente'];
+function setView(m) {
+  viewMode = ((m % 3) + 3) % 3;
+  third = viewMode > 0;
+  front = viewMode === 2;
+  modeEl.textContent = VIEW_NAMES[viewMode];
 }
-setThird(false);
+const cycleView = () => setView(viewMode + 1);
+const setThird = (v) => setView(v ? 1 : 0);
+setView(0);
+document.getElementById('bView').addEventListener('click', (e) => { e.stopPropagation(); cycleView(); });
 
 function lockPointer() {
   try {
@@ -779,7 +787,7 @@ addEventListener('keydown', (e) => {
   if (['Space', 'F5', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
   if (e.repeat) return;
   keys[e.code] = true;
-  if (e.code === 'F5' || e.code === 'KeyV') setThird(!third);
+  if (e.code === 'F5' || e.code === 'KeyV') cycleView();
   if (e.code === 'KeyC' && (locked || fallback || menuOpen)) { setMenu(!menuOpen); return; }
   if (menuOpen) return;
   if (e.code === 'KeyF') { P.fly = !P.fly; P.vy = 0; }
@@ -836,20 +844,22 @@ function frame(now) {
   const d = lookDir();
   let cam = eye;
   if (third) {
-    let dist = 4.2;
-    for (let t = 0.3; t <= 4.2; t += 0.1) {
-      if (solid(Math.floor(eye[0] - d[0] * t), Math.floor(eye[1] - d[1] * t), Math.floor(eye[2] - d[2] * t))) { dist = Math.max(0.3, t - 0.25); break; }
+    const sg = front ? 1 : -1;            // de frente: la cámara va delante y mira hacia ti
+    const maxD = front ? 3.4 : 4.2;
+    let dist = maxD;
+    for (let t = 0.3; t <= maxD; t += 0.1) {
+      if (solid(Math.floor(eye[0] + sg * d[0] * t), Math.floor(eye[1] + sg * d[1] * t), Math.floor(eye[2] + sg * d[2] * t))) { dist = Math.max(0.3, t - 0.25); break; }
     }
-    cam = [eye[0] - d[0] * dist, eye[1] - d[1] * dist, eye[2] - d[2] * dist];
+    cam = [eye[0] + sg * d[0] * dist, eye[1] + sg * d[1] * dist, eye[2] + sg * d[2] * dist];
   }
   camera.position.set(cam[0], cam[1], cam[2]);
-  camera.rotation.set(pitch, yaw, 0);
+  if (front) camera.rotation.set(-pitch, yaw + Math.PI, 0); else camera.rotation.set(pitch, yaw, 0);
 
   // Modelo
   model.visible = third;
   if (third) {
     model.position.set(P.x, P.y, P.z);
-    model.rotation.y = yaw + (window.__front ? Math.PI : 0);
+    model.rotation.y = yaw;
     head.rotation.x = pitch * 0.6;
     if (moving && P.ground) walkT += dt * 9; else walkT *= 0.85;
     const sw = Math.sin(walkT) * 0.8;
@@ -859,7 +869,7 @@ function frame(now) {
 
   // Bloque apuntado
   target = active() ? raycast(eye, d, REACH) : null;
-  hl.visible = !!target;
+  hl.visible = !!target && !front;
   if (target) hl.position.set(target.pos[0] + 0.5, target.pos[1] + 0.5, target.pos[2] + 0.5);
 
   // Monstruos: apuntar y pegar (con cualquier herramienta o la mano)
@@ -1157,4 +1167,4 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
 }
 
 // Útil para pruebas
-window.__game = { damagePlayer, get hp() { return hp; }, get deadT() { return deadT; }, saveCurrent, get current() { return current; }, get users() { return users; }, switchUser, set, P, monsters, spawnMonster, get held() { return held; }, get hasPick() { return hasPick; }, items, get hasAxe() { return hasAxe; }, breakTime, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, setThird, keys, get target() { return target; }, enterFallback, breakBlock, placeBlock, get: get, inv, setSel: (i) => selectSlot(i) };
+window.__game = { damagePlayer, get hp() { return hp; }, get deadT() { return deadT; }, saveCurrent, get current() { return current; }, get users() { return users; }, switchUser, set, P, monsters, spawnMonster, get held() { return held; }, get hasPick() { return hasPick; }, items, get hasAxe() { return hasAxe; }, breakTime, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, setThird, setView, get viewMode() { return viewMode; }, keys, get target() { return target; }, enterFallback, breakBlock, placeBlock, get: get, inv, setSel: (i) => selectSlot(i) };
