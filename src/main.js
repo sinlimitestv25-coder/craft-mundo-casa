@@ -1,12 +1,11 @@
 import {
   Scene, PerspectiveCamera, WebGLRenderer, Color, Fog, BufferGeometry, BufferAttribute,
-  Mesh, MeshBasicMaterial, LineSegments, LineBasicMaterial, EdgesGeometry, BoxGeometry, Group, Sprite, SpriteMaterial, CanvasTexture,
+  Mesh, MeshBasicMaterial, SphereGeometry, LineSegments, LineBasicMaterial, EdgesGeometry, BoxGeometry, Group, Sprite, SpriteMaterial, CanvasTexture,
 } from 'three';
 
 /* ---------- Config ---------- */
 const CS = 16;            // tamaño de chunk
-const CX = 8, CZ = 8;     // chunks en X y Z
-const W = CS * CX, D = CS * CZ, H = 48;
+const H = 48;             // altura del mundo (el mundo es infinito en X y Z)
 const EYE = 1.62, PH = 1.8, PW = 0.3; // altura ojos, altura jugador, medio ancho
 const REACH = 6;
 
@@ -49,53 +48,115 @@ function fbm(x, z, s) {
   return v / tot;
 }
 
-/* ---------- Mundo ---------- */
-const blocks = new Uint8Array(W * H * D);
-const idx = (x, y, z) => (y * D + z) * W + x;
+/* ---------- Mundo infinito (chunks que se generan al caminar) ---------- */
+const chunks = new Map();          // 'cx,cz' -> Uint8Array(CS*H*CS)
+const edits = new Map();           // 'cx,cz' -> { indice: bloque } (lo que el jugador cambió)
+const WORLD_KEY = 'craftmundo.world.v1';
+let editsDirty = false;
+
+function heightAt(x, z) {
+  const n = fbm(x / 48, z / 48, 1);
+  const r = fbm(x / 14, z / 14, 7);
+  const m = fbm(x / 130, z / 130, 31);
+  const mount = Math.max(0, Math.min(1, (m - 0.52) * 3));
+  let h = Math.round(13 + (n - 0.5) * 24 + (r - 0.5) * 6 + mount * mount * 24);
+  return Math.max(4, Math.min(H - 8, h));
+}
+const treeAt = (x, z) => hash(x, z, 99) < 0.012;
+
+function genChunk(cx, cz) {
+  const c = new Uint8Array(CS * H * CS);
+  const x0 = cx * CS, z0 = cz * CS;
+  const li = (lx, y, lz) => (y * CS + lz) * CS + lx;
+  for (let lz = 0; lz < CS; lz++) for (let lx = 0; lx < CS; lx++) {
+    const h = heightAt(x0 + lx, z0 + lz);
+    for (let y = 0; y <= h; y++) {
+      let b;
+      if (y === h) b = h <= 11 ? 4 : h >= 36 ? 9 : h >= 29 ? 3 : 1;
+      else if (y >= h - 3) b = h <= 11 ? 4 : h >= 29 ? 3 : 2;
+      else b = 3;
+      c[li(lx, y, lz)] = b;
+    }
+  }
+  // árboles (se calculan también los de chunks vecinos que invaden este)
+  for (let x = x0 - 2; x < x0 + CS + 2; x++) for (let z = z0 - 2; z < z0 + CS + 2; z++) {
+    if (!treeAt(x, z)) continue;
+    const h = heightAt(x, z);
+    if (h <= 12 || h >= 28) continue;
+    const th = 4 + Math.floor(hash(x, z, 5) * 2);
+    for (let y = 1; y <= th; y++) {
+      const lx = x - x0, lz = z - z0;
+      if (lx >= 0 && lx < CS && lz >= 0 && lz < CS) c[li(lx, h + y, lz)] = 5;
+    }
+    for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) for (let dy = th - 1; dy <= th + 2; dy++) {
+      const dist = Math.abs(dx) + Math.abs(dz) + Math.max(0, dy - th) * 1.5;
+      if (dist > 3.2) continue;
+      const lx = x + dx - x0, lz = z + dz - z0, y = h + dy;
+      if (lx < 0 || lx >= CS || lz < 0 || lz >= CS || y >= H) continue;
+      if (c[li(lx, y, lz)] === 0) c[li(lx, y, lz)] = 6;
+    }
+  }
+  const e = edits.get(cx + ',' + cz);
+  if (e) for (const k in e) c[+k] = e[k];
+  return c;
+}
+let lcx = NaN, lcz = NaN, lc = null;
+function chunkAt(cx, cz) {
+  if (cx === lcx && cz === lcz) return lc;
+  const key = cx + ',' + cz;
+  let c = chunks.get(key);
+  if (!c) { c = genChunk(cx, cz); chunks.set(key, c); }
+  lcx = cx; lcz = cz; lc = c;
+  return c;
+}
 function get(x, y, z) {
   if (y < 0) return 3;
   if (y >= H) return 0;
-  if (x < 0 || z < 0 || x >= W || z >= D) return 3; // paredes del mundo
-  return blocks[idx(x, y, z)];
+  return chunkAt(x >> 4, z >> 4)[(y * CS + (z & 15)) * CS + (x & 15)];
 }
 function set(x, y, z, v) {
-  if (x < 0 || z < 0 || y < 0 || x >= W || z >= D || y >= H) return;
-  blocks[idx(x, y, z)] = v;
+  if (y < 0 || y >= H) return;
+  const cx = x >> 4, cz = z >> 4;
+  const i = (y * CS + (z & 15)) * CS + (x & 15);
+  chunkAt(cx, cz)[i] = v;
+  const key = cx + ',' + cz;
+  let e = edits.get(key);
+  if (!e) { e = {}; edits.set(key, e); }
+  e[i] = v;
+  editsDirty = true;
 }
-const heights = new Int16Array(W * D);
-
-function generate() {
-  for (let x = 0; x < W; x++) {
-    for (let z = 0; z < D; z++) {
-      const n = fbm(x / 40, z / 40, 1);
-      const r = fbm(x / 14, z / 14, 7);
-      let h = Math.round(13 + (n - 0.5) * 30 + (r - 0.5) * 6);
-      h = Math.max(4, Math.min(H - 10, h));
-      heights[z * W + x] = h;
-      for (let y = 0; y <= h; y++) {
-        let b;
-        if (y === h) b = h <= 11 ? 4 : 1;
-        else if (y >= h - 3) b = h <= 11 ? 4 : 2;
-        else b = 3;
-        set(x, y, z, b);
-      }
+function loadEdits() {
+  try {
+    const o = JSON.parse(localStorage.getItem(WORLD_KEY) || 'null');
+    if (o) for (const key in o) {
+      const a = o[key], e = {};
+      for (let i = 0; i + 1 < a.length; i += 2) e[a[i]] = a[i + 1];
+      edits.set(key, e);
+    }
+  } catch (_) { /* sin guardado */ }
+}
+function saveEdits() {
+  if (!editsDirty) return;
+  editsDirty = false;
+  try {
+    const o = {};
+    for (const [key, e] of edits) { const a = []; for (const k in e) a.push(+k, e[k]); o[key] = a; }
+    localStorage.setItem(WORLD_KEY, JSON.stringify(o));
+  } catch (_) { /* lleno o bloqueado: se sigue jugando igual */ }
+}
+loadEdits();
+// Punto de inicio: cerca del origen, en terreno llano y sin montaña
+function findSpawn() {
+  for (let r = 0; r < 400; r += 4) {
+    for (let k = 0; k < (r ? 8 : 1); k++) {
+      const a = (k / 8) * Math.PI * 2, x = Math.round(Math.cos(a) * r), z = Math.round(Math.sin(a) * r);
+      const h = heightAt(x, z);
+      if (h >= 14 && h <= 22 && !treeAt(x, z)) return [x, z];
     }
   }
-  // árboles
-  for (let x = 4; x < W - 4; x++) {
-    for (let z = 4; z < D - 4; z++) {
-      const h = heights[z * W + x];
-      if (h <= 12 || hash(x, z, 99) > 0.012) continue;
-      const th = 4 + Math.floor(hash(x, z, 5) * 2);
-      for (let y = 1; y <= th; y++) set(x, h + y, z, 5);
-      for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) for (let dy = th - 1; dy <= th + 2; dy++) {
-        const dist = Math.abs(dx) + Math.abs(dz) + Math.max(0, dy - th) * 1.5;
-        if (dist > 3.2) continue;
-        if (get(x + dx, h + dy, z + dz) === 0) set(x + dx, h + dy, z + dz, 6);
-      }
-    }
-  }
+  return [0, 0];
 }
+const SPAWN = findSpawn();
 
 /* ---------- Mallado de chunks (caras visibles + oclusión ambiental) ---------- */
 const SHADE = [0.82, 0.82, 1.0, 0.5, 0.68, 0.68]; // por eje normal: +x/-x, +y/-y, +z/-z
@@ -106,9 +167,10 @@ function buildChunk(cx, cz) {
   const pos = [], col = [], ind = [];
   const x0 = cx * CS, z0 = cz * CS;
   const p = [0, 0, 0], q = [0, 0, 0];
+  const data = chunkAt(cx, cz);
   for (let y = 0; y < H; y++) for (let lz = 0; lz < CS; lz++) for (let lx = 0; lx < CS; lx++) {
     const x = x0 + lx, z = z0 + lz;
-    const b = blocks[idx(x, y, z)];
+    const b = data[(y * CS + lz) * CS + lx];
     if (!b) continue;
     const def = BLOCKS[b];
     const jit = 0.94 + hash(x * 3 + y, z * 7 + y * 5, 3) * 0.12;
@@ -162,14 +224,13 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 const SKY = 0x9ccfff;
 const scene = new Scene();
 scene.background = new Color(SKY);
-scene.fog = new Fog(SKY, 50, 120);
+scene.fog = new Fog(SKY, 40, 85);
 const camera = new PerspectiveCamera(72, 1, 0.05, 300);
 camera.rotation.order = 'YXZ';
 const mat = new MeshBasicMaterial({ vertexColors: true });
 
 const chunkMeshes = new Map();
 function rebuild(cx, cz) {
-  if (cx < 0 || cz < 0 || cx >= CX || cz >= CZ) return;
   const key = cx + ',' + cz;
   const old = chunkMeshes.get(key);
   const g = buildChunk(cx, cz);
@@ -262,6 +323,26 @@ scene.add(crack);
 const legL = part(0.24, 0.6, 0.26, 0x2d3a8c, -0.13, 0.6, 0, true);
 const legR = part(0.24, 0.6, 0.26, 0x2d3a8c, 0.13, 0.6, 0, true);
 
+/* ---------- Poderes (uno por armadura) ---------- */
+const POWERS = {
+  rojo:    { icon: '\u26A1', name: 'Rayo', cd: 3, desc: 'Rayo: 2 corazones' },
+  spider:  { icon: '\uD83D\uDD78\uFE0F', name: 'Telara\u00F1a', cd: 6, desc: 'Atrapa 4 s' },
+  capitan: { icon: '\uD83D\uDEE1\uFE0F', name: 'Escudo', cd: 8, desc: 'Sin da\u00F1o 4 s' },
+  verde:   { icon: '\uD83D\uDCAA', name: 'Fuerza', passive: true, desc: 'Golpes de 2 corazones' },
+};
+let curSkin = 'rojo', powerCd = 0, powerMax = 1, shieldT = 0, beamT = 0;
+const powerEl = document.getElementById('power');
+const powerFill = powerEl.querySelector('i');
+const shieldFx = document.getElementById('shieldfx');
+function refreshPower() {
+  const pw = POWERS[curSkin];
+  powerEl.querySelector('.ic').textContent = pw.icon;
+  powerEl.querySelector('.nm').textContent = pw.name;
+  powerEl.querySelector('.ds').textContent = pw.passive ? pw.desc : 'Tecla E';
+  powerEl.classList.toggle('passive', !!pw.passive);
+  powerCd = 0; shieldT = 0;
+}
+
 /* ---------- Armaduras (inspiradas en superhéroes, sin logos) ---------- */
 const SKINS = {
   rojo:    { name: 'Rojo y Oro',     head: 0xc4282d, hair: 0xc4282d, eyes: 0xffffff, torso: 0xc4282d, arm: 0xc4282d, glove: 0xe5b92e, leg: 0xc4282d, boot: 0xe5b92e, plate: 0xe5b92e, glow: 0x7fe9ff },
@@ -286,6 +367,7 @@ const gloves = [limbCap(armL, 0.22, 0.2, 0.24, -0.6), limbCap(armR, 0.22, 0.2, 0
 const boots = [limbCap(legL, 0.26, 0.2, 0.3, -0.5), limbCap(legR, 0.26, 0.2, 0.3, -0.5)];
 function applySkin(key) {
   const k = SKINS[key];
+  curSkin = key; refreshPower();
   head.material.color.setHex(k.head);
   hair.material.color.setHex(k.hair);
   [eyeL, eyeR].forEach((e) => { e.material.color.setHex(k.eyes); e.scale.set(k.bigEyes ? 1.7 : 1, k.bigEyes ? 1.9 : 1, 1); });
@@ -311,7 +393,7 @@ hl.visible = false;
 scene.add(hl);
 
 /* ---------- Estado ---------- */
-const P = { x: W / 2 + 0.5, y: 0, z: D / 2 + 0.5, vx: 0, vy: 0, vz: 0, ground: false, fly: false };
+const P = { x: SPAWN[0] + 0.5, y: 0, z: SPAWN[1] + 0.5, vx: 0, vy: 0, vz: 0, ground: false, fly: false };
 let yaw = 0, pitch = -0.1, third = false, front = false, sel = 0;
 const keys = {};
 let locked = false, fallback = false;
@@ -326,7 +408,7 @@ function boxHit(px, py, pz, hw, hh) {
 }
 
 function placeAtSpawn() {
-  P.x = W / 2 + 0.5; P.z = D / 2 + 0.5; P.vx = P.vy = P.vz = 0;
+  P.x = SPAWN[0] + 0.5; P.z = SPAWN[1] + 0.5; P.vx = P.vy = P.vz = 0;
   let y = H - 1;
   while (y > 0 && !get(Math.floor(P.x), y, Math.floor(P.z))) y--;
   P.y = y + 1.01;
@@ -404,9 +486,9 @@ function raycast(o, d, max) {
 }
 
 function touchChunks(x, z) {
-  const cx = Math.floor(x / CS), cz = Math.floor(z / CS);
+  const cx = x >> 4, cz = z >> 4;
   rebuild(cx, cz);
-  const lx = x - cx * CS, lz = z - cz * CS;
+  const lx = x & 15, lz = z & 15;
   if (lx === 0) rebuild(cx - 1, cz);
   if (lx === CS - 1) rebuild(cx + 1, cz);
   if (lz === 0) rebuild(cx, cz - 1);
@@ -470,7 +552,7 @@ const heartSpans = [];
 for (let i = 0; i < MAX_HP; i++) { const sp = document.createElement('span'); sp.textContent = '\u2665'; heartsEl.appendChild(sp); heartSpans.push(sp); }
 function updateHearts() { heartSpans.forEach((sp, i) => sp.classList.toggle('e', i >= hp)); }
 function damagePlayer(n) {
-  if (invuln > 0 || deadT > 0) return;
+  if (invuln > 0 || deadT > 0 || shieldT > 0) return;
   hp = Math.max(0, hp - n); regenT = 0; hurtT = 0.5;
   updateHearts();
   if (hp <= 0) { deadT = 2.2; deadEl.style.display = 'flex'; mining = false; }
@@ -478,10 +560,7 @@ function damagePlayer(n) {
 function respawn() {
   hp = MAX_HP; invuln = 2; deadT = 0; regenT = 0;
   deadEl.style.display = 'none';
-  P.x = W / 2 + 0.5; P.z = D / 2 + 0.5; P.vx = P.vy = P.vz = 0;
-  let y = H - 1;
-  while (y > 0 && !get(Math.floor(P.x), y, Math.floor(P.z))) y--;
-  P.y = y + 1.01;
+  placeAtSpawn();
   for (const m of monsters.slice()) if (Math.hypot(m.x - P.x, m.z - P.z) < 14) removeMonster(m);
   updateHearts();
 }
@@ -542,26 +621,29 @@ function spawnMonster() {
   for (let i = 0; i < 30; i++) {
     const a = Math.random() * Math.PI * 2, r = 14 + Math.random() * 18;
     const x = Math.floor(P.x + Math.cos(a) * r), z = Math.floor(P.z + Math.sin(a) * r);
-    if (x < 3 || z < 3 || x >= W - 3 || z >= D - 3) continue;
     let y = H - 1;
     while (y > 0 && !get(x, y, z)) y--;
     monsters.push(makeMonster(x + 0.5, y + 1.01, z + 0.5));
     return;
   }
 }
-function hitMonster(m, dx, dz) {
-  m.hp--; m.flash = 0.2;
+function hitMonster(m, dx, dz, dmg) {
+  if (dmg === undefined) dmg = curSkin === 'verde' ? 2 : 1;
+  m.hp = Math.max(0, m.hp - dmg); m.flash = 0.2;
   const l = Math.hypot(dx, dz) || 1;
-  m.kx = (dx / l) * 6; m.kz = (dz / l) * 6; m.vy = 5;
+  const kb = dmg >= 2 ? 9 : 6;
+  m.kx = (dx / l) * kb; m.kz = (dz / l) * kb; m.vy = dmg >= 2 ? 6.5 : 5;
   drawHearts(m);
   if (m.hp <= 0) { removeMonster(m); spawnT = 6; }
 }
 function updateMonsters(dt) {
   if (monsters.length < MAX_MONSTERS) { spawnT -= dt; if (spawnT <= 0) { spawnMonster(); spawnT = 1.5; } }
-  for (const m of monsters) {
+  for (const m of monsters.slice()) {
     const dx = P.x - m.x, dz = P.z - m.z, dist = Math.hypot(dx, dz);
+    if (dist > 60) { removeMonster(m); continue; }
     let mx = 0, mz = 0;
     if (dist < 28 && dist > 1.0) { mx = dx / dist; mz = dz / dist; }
+    if (m.frozen > 0) { m.frozen -= dt; mx = mz = 0; m.kx = m.kz = 0; }
     const vx = mx * 2.2 + m.kx, vz = mz * 2.2 + m.kz;
     const decay = Math.pow(0.02, dt); m.kx *= decay; m.kz *= decay;
     let blocked = false;
@@ -580,7 +662,7 @@ function updateMonsters(dt) {
     }
     m.y = ny;
     if (blocked && m.ground && dist > 1.2) m.vy = 8.2;
-    if (active() && deadT <= 0 && dist < 1.25 && Math.abs(m.y - P.y) < 1.6) {
+    if (!(m.frozen > 0) && active() && deadT <= 0 && dist < 1.25 && Math.abs(m.y - P.y) < 1.6) {
       m.atk -= dt;
       if (m.atk <= 0) { damagePlayer(1); m.atk = 1.5; }
     } else m.atk = 0.7;
@@ -590,7 +672,7 @@ function updateMonsters(dt) {
     m.g.position.set(m.x, m.y, m.z);
     if (dist > 0.01) m.g.rotation.y = Math.atan2(-dx, -dz);
     if (m.flash > 0) m.flash -= dt;
-    m.parts.forEach((p) => p.material.color.setHex(m.flash > 0 ? 0xff4040 : p.userData.c));
+    m.parts.forEach((p) => p.material.color.setHex(m.flash > 0 ? 0xff4040 : m.frozen > 0 ? 0xcfeaff : p.userData.c));
   }
 }
 function rayBox(o, d, mn, mx) {
@@ -604,6 +686,48 @@ function rayBox(o, d, mn, mx) {
   }
   return t0;
 }
+
+/* ---------- Usar el poder ---------- */
+const beamM = new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial({ color: 0x7fe9ff, transparent: true, opacity: 0.9, depthWrite: false }));
+beamM.visible = false; scene.add(beamM);
+const shieldM = new Mesh(new SphereGeometry(1, 16, 12), new MeshBasicMaterial({ color: 0x5aa0ff, transparent: true, opacity: 0.28, depthWrite: false }));
+shieldM.visible = false; scene.add(shieldM);
+function shootBeam(from, to, color, w) {
+  const dx = to[0] - from[0], dy = to[1] - from[1], dz = to[2] - from[2];
+  const len = Math.hypot(dx, dy, dz) || 0.01;
+  beamM.material.color.setHex(color);
+  beamM.position.set((from[0] + to[0]) / 2, (from[1] + to[1]) / 2, (from[2] + to[2]) / 2);
+  beamM.scale.set(w, w, len);
+  beamM.lookAt(to[0], to[1], to[2]);
+  beamM.visible = true; beamT = 0.3;
+}
+function usePower() {
+  const pw = POWERS[curSkin];
+  if (!pw || pw.passive || !active() || deadT > 0 || powerCd > 0) return;
+  const eye = [P.x, P.y + EYE, P.z], d = lookDir();
+  if (curSkin === 'rojo' || curSkin === 'spider') {
+    const range = curSkin === 'rojo' ? 25 : 18;
+    const tb = raycast(eye, d, range);
+    const limit = tb ? tb.dist : range;
+    let hit = null, hd = Infinity;
+    for (const m of monsters) {
+      const t = rayBox(eye, d, [m.x - 0.55, m.y - 0.1, m.z - 0.55], [m.x + 0.55, m.y + MH + 0.1, m.z + 0.55]);
+      if (t !== null && t < limit && t < hd) { hd = t; hit = m; }
+    }
+    const len = hit ? hd : limit;
+    const from = third ? [P.x + d[0] * 0.5, P.y + 1.25, P.z + d[2] * 0.5] : [eye[0] + d[0] * 0.6, eye[1] - 0.3 + d[1] * 0.6, eye[2] + d[2] * 0.6];
+    shootBeam(from, [eye[0] + d[0] * len, eye[1] + d[1] * len, eye[2] + d[2] * len], curSkin === 'rojo' ? 0x7fe9ff : 0xf4f4f4, curSkin === 'rojo' ? 0.16 : 0.06);
+    if (hit) {
+      if (curSkin === 'rojo') hitMonster(hit, hit.x - P.x, hit.z - P.z, 2);
+      else { hit.frozen = 4; hit.flash = 0.15; }
+    }
+  } else if (curSkin === 'capitan') {
+    shieldT = 4;
+  }
+  powerCd = powerMax = pw.cd;
+  startSwing();
+}
+powerEl.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); usePower(); });
 
 /* ---------- UI ---------- */
 const hotbarEl = document.getElementById('hotbar');
@@ -809,6 +933,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyC' && (locked || fallback || menuOpen)) { setMenu(!menuOpen); return; }
   if (menuOpen) return;
   if (e.code === 'KeyF') { P.fly = !P.fly; P.vy = 0; }
+  if (e.code === 'KeyE') usePower();
   if (e.code >= 'Digit1' && e.code <= 'Digit9') selectSlot(+e.code.slice(5) - 1);
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
@@ -825,17 +950,51 @@ addEventListener('resize', resize);
 resize();
 
 /* ---------- Arranque ---------- */
-generate();
-for (let cx = 0; cx < CX; cx++) for (let cz = 0; cz < CZ; cz++) rebuild(cx, cz);
-{
-  const sx = Math.floor(P.x), sz = Math.floor(P.z);
-  let y = H - 1;
-  while (y > 0 && !get(sx, y, sz)) y--;
-  P.y = y + 1.01;
+let RD = 5;   // distancia de dibujo en chunks (se ajusta según el dispositivo)
+let wcx = NaN, wcz = NaN, worldPending = true;
+function updateWorld(budget) {
+  const cx = Math.floor(P.x / CS), cz = Math.floor(P.z / CS);
+  if (cx !== wcx || cz !== wcz) { wcx = cx; wcz = cz; worldPending = true; }
+  if (!worldPending) return;
+  const need = [];
+  for (let dz = -RD; dz <= RD; dz++) for (let dx = -RD; dx <= RD; dx++) {
+    const d2 = dx * dx + dz * dz;
+    if (d2 > RD * RD + 1) continue;
+    if (!chunkMeshes.has((cx + dx) + ',' + (cz + dz))) need.push([d2, cx + dx, cz + dz]);
+  }
+  need.sort((a, b) => a[0] - b[0]);
+  const t0 = performance.now();
+  let built = 0;
+  for (const [, x, z] of need) {
+    if (built > 0 && performance.now() - t0 > budget) break;
+    rebuild(x, z); built++;
+  }
+  worldPending = built < need.length;
+  // descargar lo lejano
+  const lim = (RD + 1.5) * (RD + 1.5);
+  for (const [key, m] of chunkMeshes) {
+    const [x, z] = key.split(',').map(Number);
+    if ((x - cx) * (x - cx) + (z - cz) * (z - cz) > lim) { scene.remove(m); m.geometry.dispose(); chunkMeshes.delete(key); }
+  }
+  const lim2 = (RD + 3.5) * (RD + 3.5);
+  for (const key of chunks.keys()) {
+    const [x, z] = key.split(',').map(Number);
+    if ((x - cx) * (x - cx) + (z - cz) * (z - cz) > lim2) chunks.delete(key);
+  }
+  lcx = NaN;
 }
+function setRenderDistance(n) {
+  RD = n;
+  scene.fog.near = Math.max(20, n * CS * 0.5); scene.fog.far = n * CS - 2;
+  worldPending = true;
+}
+setRenderDistance(touchMode ? 4 : 6);
+placeAtSpawn();
+for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) rebuild(Math.floor(P.x / CS) + dx, Math.floor(P.z / CS) + dz);
+placeAtSpawn();
 
 /* ---------- Bucle ---------- */
-let mineKey = null, mineT = 0;
+let mineKey = null, mineT = 0, lastWorldSave = 0;
 let last = performance.now(), walkT = 0, fpsAcc = 0, fpsN = 0;
 const fpsEl = document.getElementById('fps');
 function frame(now) {
@@ -855,6 +1014,8 @@ function frame(now) {
   if (deadT > 0) { for (const k in keys) keys[k] = false; }
   if (!isFinite(P.x + P.y + P.z)) placeAtSpawn();
   else if (!P.fly && collides(P.x, P.y, P.z)) unstick();
+  updateWorld(5);
+  if (editsDirty && now - lastWorldSave > 3000) { saveEdits(); lastWorldSave = now; }
   let moving = false;
   const n = Math.max(1, Math.ceil(dt / 0.016));
   for (let i = 0; i < n; i++) moving = physics(dt / n);
@@ -894,6 +1055,14 @@ function frame(now) {
 
   // Monstruos: apuntar y pegar (con cualquier herramienta o la mano)
   updateMonsters(dt);
+  powerCd = Math.max(0, powerCd - dt);
+  shieldT = Math.max(0, shieldT - dt);
+  powerFill.style.width = (POWERS[curSkin].passive ? 0 : (powerCd / powerMax) * 100) + '%';
+  powerEl.classList.toggle('ready', !POWERS[curSkin].passive && powerCd <= 0);
+  if (beamT > 0) { beamT -= dt; if (beamT <= 0) beamM.visible = false; }
+  shieldM.visible = shieldT > 0 && third;
+  if (shieldM.visible) { shieldM.position.set(P.x, P.y + 0.9, P.z); shieldM.scale.set(0.9, 1.25, 0.9); shieldM.material.opacity = 0.2 + 0.08 * Math.sin(now / 90); }
+  shieldFx.style.opacity = shieldT > 0 && !third ? String(shieldT < 0.8 ? shieldT / 0.8 : 1) : '0';
   invuln = Math.max(0, invuln - dt);
   if (deadT > 0) { deadT -= dt; if (deadT <= 0) respawn(); }
   else if (hp < MAX_HP && active()) { regenT += dt; if (regenT >= 6) { hp++; regenT = 0; updateHearts(); } }
@@ -1000,6 +1169,9 @@ function applyProfile(u) {
   applySkin(SKINS[u.skin] ? u.skin : SKIN_KEYS[0]);
   hp = num(u.hp) > 0 ? Math.min(MAX_HP, num(u.hp)) : MAX_HP;
   regenT = 0; deadT = 0; invuln = 1; deadEl.style.display = 'none';
+  if (Number.isFinite(u.px) && Number.isFinite(u.py) && Number.isFinite(u.pz)) { P.x = u.px; P.y = u.py + 0.05; P.z = u.pz; P.vx = P.vy = P.vz = 0; }
+  else placeAtSpawn();
+  worldPending = true;
   updateHearts();
   updateItems();
   selectSlot(num(u.sel) % HOTBAR.length);
@@ -1010,8 +1182,10 @@ function saveCurrent() {
   u.inv = {}; for (const id of HOTBAR) u.inv[id] = inv[id];
   u.hp = hp;
   u.palo = items.palo; u.hasAxe = hasAxe; u.hasPick = hasPick; u.sel = sel;
+  u.px = P.x; u.py = P.y; u.pz = P.z;
   u.updated = Date.now();
   saveUsers();
+  saveEdits();
 }
 function summary(u) {
   const bits = [];
@@ -1193,4 +1367,4 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
 }
 
 // Útil para pruebas
-window.__game = { placeAtSpawn, unstick, damagePlayer, get hp() { return hp; }, get deadT() { return deadT; }, saveCurrent, get current() { return current; }, get users() { return users; }, switchUser, set, P, monsters, spawnMonster, get held() { return held; }, get hasPick() { return hasPick; }, items, get hasAxe() { return hasAxe; }, breakTime, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, setThird, setView, get viewMode() { return viewMode; }, keys, get target() { return target; }, enterFallback, breakBlock, placeBlock, get: get, inv, setSel: (i) => selectSlot(i) };
+window.__game = { hitMonster, usePower, applySkin, saveEdits, edits, chunkMeshes, chunks, heightAt, SPAWN, get RD() { return RD; }, get shieldT() { return shieldT; }, get powerCd() { return powerCd; }, placeAtSpawn, unstick, damagePlayer, get hp() { return hp; }, get deadT() { return deadT; }, saveCurrent, get current() { return current; }, get users() { return users; }, switchUser, set, P, monsters, spawnMonster, get held() { return held; }, get hasPick() { return hasPick; }, items, get hasAxe() { return hasAxe; }, breakTime, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, setThird, setView, get viewMode() { return viewMode; }, keys, get target() { return target; }, enterFallback, breakBlock, placeBlock, get: get, inv, setSel: (i) => selectSlot(i) };
