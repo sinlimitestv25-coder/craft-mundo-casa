@@ -578,14 +578,14 @@ const heartSpans = [];
 for (let i = 0; i < MAX_HP; i++) { const sp = document.createElement('span'); sp.textContent = '\u2665'; heartsEl.appendChild(sp); heartSpans.push(sp); }
 function updateHearts() { heartSpans.forEach((sp, i) => sp.classList.toggle('e', i >= hp)); }
 function damagePlayer(n) {
-  if (invuln > 0 || deadT > 0 || shieldT > 0) return;
+  if (invuln > 0 || deadT > 0 || shieldT > 0 || driving) return;
   hp = Math.max(0, hp - n); regenT = 0; hurtT = 0.5;
   updateHearts();
   if (hp <= 0) { deadT = 2.2; deadEl.style.display = 'flex'; mining = false; }
 }
 function respawn() {
   if (flying) { flying = false; flyT = 0; removeShip(); }
-  endHeroModes(); ham = null;
+  endHeroModes(); ham = null; if (driving) exitCar();
   glideT = 0;
   hp = MAX_HP; invuln = 2; deadT = 0; regenT = 0;
   deadEl.style.display = 'none';
@@ -665,8 +665,11 @@ function hitMonster(m, dx, dz, dmg) {
   drawHearts(m);
   if (m.hp <= 0) {
     removeMonster(m); spawnT = 6;
-    kills++;
-    if (kills >= KILLS_NEEDED) { kills = 0; spawnShip(); } else flash('Zombis derrotados: ' + kills + '/' + KILLS_NEEDED);
+    kills++; carKills++;
+    let said = false;
+    if (kills >= KILLS_NEEDED) { kills = 0; spawnShip(); said = true; }
+    if (carKills >= CAR_KILLS) { carKills = 0; if (!driving) { spawnCar(); said = true; } }
+    if (!said) flash('Nave ' + kills + '/' + KILLS_NEEDED + ' · Auto ' + carKills + '/' + CAR_KILLS);
   }
 }
 function updateMonsters(dt) {
@@ -736,7 +739,7 @@ function shootBeam(from, to, color, w) {
 }
 function usePower() {
   const pw = POWERS[curSkin];
-  if (!pw || pw.passive || !active() || deadT > 0 || powerCd > 0 || flying) return;
+  if (!pw || pw.passive || !active() || deadT > 0 || powerCd > 0 || flying || driving) return;
   if (curSkin === 'thor' && ham) return;
   const eye = [P.x, P.y + EYE, P.z], d = lookDir();
   if (curSkin === 'rojo' || curSkin === 'spider') {
@@ -883,7 +886,7 @@ function swingStep(dt) {
   P.x = nx; P.y = ny; P.z = nz; P.vx = vx * 0.998; P.vy = vy; P.vz = vz * 0.998;
 }
 function secondaryDown() {
-  if (!active() || deadT > 0 || flying) return;
+  if (!active() || deadT > 0 || flying || driving) return;
   if (curSkin === 'rojo') {
     if (ifly) { ifly = false; glideT = 3; return; }
     ifly = true; P.vy = 0; P.ex = P.ez = 0;
@@ -929,6 +932,7 @@ function updateHero(dt, now) {
     if (ifly) txt = '\uD83E\uDDBE Volando \u00B7 mira y avanza con W \u00B7 Q aterriza';
     else if (thorFlyT > 0) txt = '\uD83C\uDF29\uFE0F Mjolnir te lleva \u00B7 S frena \u00B7 Q aterriza';
     else if (rope) txt = '\uD83D\uDD77\uFE0F Columpio \u00B7 suelta para salir volando';
+    if (driving && car) txt = carHudText();
     flyHud.textContent = txt;
     flyHud.style.display = txt ? 'block' : 'none';
   }
@@ -1028,13 +1032,234 @@ function updateShip(dt, now) {
     ship.g.rotation.set(pitch * 0.8, yaw, 0, 'YXZ');
   }
   if (glideT > 0) { glideT -= dt; if (P.ground) glideT = 0; }
-  bBoard.style.display = (shipNear() || flying) && active() ? 'block' : 'none';
-  bBoard.textContent = flying ? '\uD83D\uDEEC Aterrizar' : '\uD83D\uDE80 Subir a la nave';
   if (flying) flyHud.style.display = 'block';
   if (flying) flyHud.textContent = '\uD83D\uDE80 Mira hacia donde ir \u00B7 S frena \u00B7 E aterriza';
   shipFx.style.display = flying && !third ? 'block' : 'none';
 }
-bBoard.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (flying) endFlight(); else boardShip(); });
+
+/* ---------- Autos (aparecen cada 4 zombis derrotados) ---------- */
+const CAR_KILLS = 4, CAR_WAIT = 60, CAR_HP = 10, CAR_BASE = 0xc4282d;
+let carKills = 0, car = null, driving = false;
+const ckillsEl = document.getElementById('ckills');
+const bHood = document.getElementById('bHood');
+const puffs = [];
+function makeCar() {
+  const g = new Group();
+  const mats = [];
+  const box = (w, h, d, c, x, y, z, body, parent) => {
+    const m = new Mesh(new BoxGeometry(w, h, d), new MeshBasicMaterial({ color: c }));
+    m.position.set(x, y, z); (parent || g).add(m);
+    if (body) mats.push(m.material);
+    return m;
+  };
+  box(1.9, 0.5, 2.4, CAR_BASE, 0, 0.55, 0.7, true);
+  box(1.9, 0.35, 1.5, CAR_BASE, 0, 0.47, -1.1, true);
+  box(1.8, 0.1, 1.8, CAR_BASE, 0, 1.38, 0.45, true);
+  [[-0.85, -0.4], [0.85, -0.4], [-0.85, 1.3], [0.85, 1.3]].forEach(([x, z]) => box(0.1, 0.55, 0.1, CAR_BASE, x, 1.1, z, true));
+  const glass = new Mesh(new BoxGeometry(1.7, 0.5, 1.7), new MeshBasicMaterial({ color: 0x9fd8ff, transparent: true, opacity: 0.45, depthWrite: false }));
+  glass.position.set(0, 1.1, 0.45); g.add(glass);
+  box(0.8, 0.3, 0.5, 0x2a2f38, 0, 0.85, 0.8);          // asiento
+  box(0.5, 0.06, 0.3, 0x15181d, 0, 1.0, 0.1);          // volante
+  box(0.3, 0.2, 0.05, 0xfff3a0, -0.6, 0.5, -1.86);      // faros
+  box(0.3, 0.2, 0.05, 0xfff3a0, 0.6, 0.5, -1.86);
+  box(0.3, 0.18, 0.05, 0xff2a2a, -0.7, 0.62, 1.91);     // luces traseras
+  box(0.3, 0.18, 0.05, 0xff2a2a, 0.7, 0.62, 1.91);
+  // capó con bisagra
+  const hood = new Group(); hood.position.set(0, 0.7, -0.45); g.add(hood);
+  box(1.9, 0.1, 1.4, CAR_BASE, 0, 0, -0.7, true, hood);
+  const engine = new Group(); g.add(engine); engine.visible = false;
+  box(1.2, 0.3, 0.9, 0x555b66, 0, 0.8, -1.2, false, engine);
+  box(0.5, 0.14, 0.5, 0xc4282d, 0, 0.99, -1.2, false, engine);
+  box(0.12, 0.2, 0.7, 0xb8c0cc, -0.45, 0.95, -1.2, false, engine);
+  box(0.12, 0.2, 0.7, 0xb8c0cc, 0.45, 0.95, -1.2, false, engine);
+  // puertas con bisagra delantera
+  const doors = [-1, 1].map((sd) => {
+    const d = new Group(); d.position.set(sd * 0.96, 0.8, -0.35); g.add(d);
+    box(0.08, 0.5, 1.1, CAR_BASE, 0, 0, 0.55, true, d);
+    box(0.1, 0.08, 0.2, 0xdde3ea, 0, 0.12, 0.95, false, d);
+    d.userData.sd = sd;
+    return d;
+  });
+  // ruedas (la de adelante gira para doblar)
+  const wheels = [];
+  [[-1.0, -1.2], [1.0, -1.2], [-1.0, 1.3], [1.0, 1.3]].forEach(([x, z], i) => {
+    const pv = new Group(); pv.position.set(x, 0.3, z); g.add(pv);
+    const roll = new Group(); pv.add(roll);
+    box(0.3, 0.6, 0.6, 0x1b1b1f, 0, 0, 0, false, roll);
+    box(0.32, 0.16, 0.16, 0xb8c0cc, 0, 0.2, 0, false, roll);
+    wheels.push({ pv, roll, front: i < 2 });
+  });
+  const beacon = new Mesh(new BoxGeometry(0.3, 60, 0.3), new MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.35, depthWrite: false }));
+  beacon.position.y = 30; g.add(beacon);
+  return { g, mats, hood, engine, doors, wheels, beacon };
+}
+function disposeObj(o) { o.traverse((c) => { if (c.geometry) c.geometry.dispose(); if (c.material) c.material.dispose(); }); }
+function removeCar() {
+  if (!car) return;
+  scene.remove(car.g); disposeObj(car.g);
+  car = null; driving = false;
+}
+function spawnCar() {
+  if (driving) return;
+  removeCar();
+  const a = yaw + 0.8;
+  const x = Math.floor(P.x - Math.sin(a) * 9), z = Math.floor(P.z - Math.cos(a) * 9);
+  let y = H - 1;
+  while (y > 0 && !get(x, y, z)) y--;
+  const m = makeCar();
+  scene.add(m.g);
+  car = Object.assign(m, { x: x + 0.5, y: y + 1, z: z + 0.5, yaw: a + Math.PI, v: 0, vy: 0, ground: true, hp: CAR_HP, max: CAR_HP, t: CAR_WAIT, hoodOpen: false, hoodA: 0, doorA: 0, boost: 0, hurtCd: 0, smokeT: 0, dead: false, steer: 0, roll: 0 });
+  flash('¡Apareció un auto! Acércate y toca Subir');
+}
+const carHit = (x, y, z) => boxHit(x, y, z, 1.0, 1.25);
+function carNear() {
+  return !!car && !car.dead && !driving && !flying && deadT <= 0 && Math.hypot(P.x - car.x, P.z - car.z) < 4 && Math.abs(P.y - car.y) < 3;
+}
+function boardCar() {
+  if (!carNear()) return;
+  driving = true; mining = false; endHeroModes();
+  car.t = CAR_WAIT; car.boost = 1;
+  P.x = car.x; P.y = car.y; P.z = car.z; P.vx = P.vy = P.vz = 0; P.ex = P.ez = 0;
+  flash('Conduce con W A S D · E para bajar');
+}
+function exitCar() {
+  if (!driving || !car) { driving = false; return; }
+  driving = false;
+  car.v = 0; car.t = CAR_WAIT; car.boost = 1;
+  const rx = Math.cos(car.yaw), rz = -Math.sin(car.yaw);
+  const tries = [[-2.2, 0], [2.2, 0], [0, 2.6], [0, -2.8]];
+  for (const [side, back] of tries) {
+    const nx = car.x + rx * side - Math.sin(car.yaw) * back, nz = car.z + rz * side - Math.cos(car.yaw) * back;
+    if (!collides(nx, car.y + 0.05, nz)) { P.x = nx; P.z = nz; P.y = car.y + 0.05; P.vx = P.vy = P.vz = 0; return; }
+  }
+  P.x = car.x; P.y = car.y + 2.5; P.z = car.z;
+}
+function breakCar() {
+  flash('¡El auto se rompió!');
+  exitCar();
+  car.dead = true; car.t = 10; car.v = 0; car.beacon.visible = false;
+  car.hoodOpen = true;
+}
+function hurtCar(n) {
+  if (car.hurtCd > 0 || car.dead) return;
+  car.hp = Math.max(0, car.hp - n); car.hurtCd = 0.6;
+  hurtT = 0.25;
+  if (car.hp <= 0) breakCar();
+}
+function carStep(dt) {
+  const c = car;
+  const acc = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0);
+  if (acc > 0) c.v += 16 * dt * (c.v < 0 ? 2 : 1);
+  else if (acc < 0) c.v -= 16 * dt * (c.v > 0 ? 2.2 : 1);
+  else c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), 7 * dt);
+  c.v = Math.max(-7, Math.min(20, c.v));
+  const st = (keys.KeyA ? 1 : 0) - (keys.KeyD ? 1 : 0);
+  c.steer += (st - c.steer) * Math.min(1, dt * 10);
+  c.yaw += c.steer * 1.9 * Math.max(-1, Math.min(1, c.v / 5)) * dt;
+  const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw);
+  const sp = Math.abs(c.v);
+  let nx = c.x + fx * c.v * dt;
+  if (carHit(nx, c.y, c.z)) {
+    if (c.ground && !carHit(nx, c.y + 1.1, c.z)) { c.y += 1.1; c.ground = false; }
+    else { if (sp > 6) hurtCar(Math.min(4, Math.ceil((sp - 4) / 5))); c.v *= -0.25; nx = c.x; }
+  }
+  c.x = nx;
+  let nz = c.z + fz * c.v * dt;
+  if (carHit(c.x, c.y, nz)) {
+    if (c.ground && !carHit(c.x, c.y + 1.1, nz)) { c.y += 1.1; c.ground = false; }
+    else { if (sp > 6) hurtCar(Math.min(4, Math.ceil((sp - 4) / 5))); c.v *= -0.25; nz = c.z; }
+  }
+  c.z = nz;
+  c.vy = Math.max(c.vy - 28 * dt, -30);
+  let ny = c.y + c.vy * dt;
+  c.ground = false;
+  if (carHit(c.x, ny, c.z)) {
+    if (c.vy < 0) { if (c.vy < -16) hurtCar(1); ny = Math.floor(ny) + 1; c.ground = true; }
+    else ny = Math.floor(ny + 1.25) - 1.25 - 0.001;
+    c.vy = 0;
+  }
+  c.y = ny;
+  P.x = c.x; P.y = c.y; P.z = c.z; P.vx = P.vy = P.vz = 0;
+  c.roll += c.v * dt / 0.35;
+  // atropellar zombis
+  if (sp > 4) {
+    const now = performance.now();
+    for (const m of monsters.slice()) {
+      if (Math.hypot(m.x - c.x, m.z - c.z) < 1.8 && Math.abs(m.y - c.y) < 2 && !(m.carCd > now)) {
+        m.carCd = now + 700;
+        hitMonster(m, m.x - c.x, m.z - c.z, 2);
+      }
+    }
+  }
+}
+function puff(x, y, z, big) {
+  if (puffs.length > 16) { const o = puffs.shift(); scene.remove(o.m); disposeObj(o.m); }
+  const m = new Mesh(new BoxGeometry(0.4, 0.4, 0.4), new MeshBasicMaterial({ color: big ? 0x222222 : 0x777777, transparent: true, opacity: 0.8, depthWrite: false }));
+  m.position.set(x + (Math.random() - 0.5) * 0.5, y, z + (Math.random() - 0.5) * 0.5);
+  scene.add(m);
+  puffs.push({ m, life: 1.1 });
+}
+function carHudText() {
+  return '🚗 ' + '♥'.repeat(car.hp) + '♡'.repeat(car.max - car.hp) + ' · W A S D · E baja';
+}
+function actionPress() {
+  if (flying) { endFlight(); return true; }
+  if (driving) { exitCar(); return true; }
+  if (shipNear()) { boardShip(); return true; }
+  if (carNear()) { boardCar(); return true; }
+  return false;
+}
+bBoard.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); actionPress(); });
+bHood.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (car) car.hoodOpen = !car.hoodOpen; });
+function updateCar(dt, now) {
+  ckillsEl.textContent = carKills;
+  // el botón de acción: aterrizar / bajar / subir a la nave / subir al auto
+  let label = null;
+  if (flying) label = '🛬 Aterrizar';
+  else if (driving) label = '🚪 Bajar del auto';
+  else if (shipNear()) label = '🚀 Subir a la nave';
+  else if (carNear()) label = '🚗 Subir al auto';
+  bBoard.style.display = label && active() ? 'block' : 'none';
+  if (label) bBoard.textContent = label;
+  bHood.style.display = carNear() && active() ? 'block' : 'none';
+  bHood.textContent = car && car.hoodOpen ? '🔧 Cerrar capó' : '🔧 Abrir capó';
+  for (let i = puffs.length - 1; i >= 0; i--) {
+    const o = puffs[i]; o.life -= dt;
+    o.m.position.y += 1.6 * dt; o.m.scale.setScalar(1 + (1.1 - o.life) * 1.2); o.m.material.opacity = Math.max(0, o.life * 0.7);
+    if (o.life <= 0) { scene.remove(o.m); disposeObj(o.m); puffs.splice(i, 1); }
+  }
+  if (!car) return;
+  const c = car;
+  if (!driving) { c.t -= dt; if (c.t <= 0) { removeCar(); flash(c.dead ? '' : 'El auto se fue'); return; } }
+  if (!driving && !c.dead) {   // parado: se queda quieto sobre el suelo
+    c.vy = Math.max(c.vy - 28 * dt, -30);
+    let ny = c.y + c.vy * dt;
+    if (carHit(c.x, ny, c.z)) { if (c.vy < 0) ny = Math.floor(ny) + 1; c.vy = 0; }
+    c.y = ny; c.v = 0;
+  }
+  c.hurtCd = Math.max(0, c.hurtCd - dt);
+  c.boost = Math.max(0, c.boost - dt);
+  // puertas: se abren al acercarte o al subir/bajar; capó: botón o auto muy dañado
+  const doorT = (c.boost > 0 || (!driving && !c.dead && Math.hypot(P.x - c.x, P.z - c.z) < 5)) ? 1 : 0;
+  c.doorA += (doorT - c.doorA) * Math.min(1, dt * 6);
+  const hoodT = (c.hoodOpen || c.hp <= 3) ? 1 : 0;
+  c.hoodA += (hoodT - c.hoodA) * Math.min(1, dt * 5);
+  c.doors.forEach((d) => { d.rotation.y = d.userData.sd * 1.25 * c.doorA; });
+  c.hood.rotation.x = 1.05 * c.hoodA;
+  c.engine.visible = c.hoodA > 0.15;
+  c.wheels.forEach((w) => { w.roll.rotation.x = c.roll; if (w.front) w.pv.rotation.y = c.steer * 0.5; });
+  const k = 1 - c.hp / c.max;
+  c.mats.forEach((m) => m.color.setHex(CAR_BASE).lerp(_c.set(0x3a2f2f), k * 0.85));
+  // humo cuando está muy dañado
+  if (c.hp <= 4) {
+    c.smokeT -= dt;
+    if (c.smokeT <= 0) { c.smokeT = c.dead ? 0.08 : 0.2 - (4 - c.hp) * 0.03; puff(c.x - Math.sin(c.yaw) * 1.3, c.y + 1.1, c.z - Math.cos(c.yaw) * 1.3, c.hp <= 2); }
+  }
+  c.g.position.set(c.x, c.y, c.z);
+  c.g.rotation.y = c.yaw;
+  c.g.visible = driving || c.t > 8 || Math.floor(now / 250) % 2 === 0 || c.dead;
+  c.beacon.visible = !driving && !c.dead;
+}
 
 /* ---------- UI ---------- */
 const hotbarEl = document.getElementById('hotbar');
@@ -1137,6 +1362,73 @@ function setMenu(v) {
   }
 }
 document.getElementById('craftclose').addEventListener('click', () => setMenu(false));
+/* ---------- Mapa (botón Mapa o tecla M) ---------- */
+const mapEl = document.getElementById('map');
+const mapC = document.getElementById('mapc');
+const mctx = mapC.getContext('2d');
+const MAP_PX = 260;
+mapC.width = mapC.height = MAP_PX;
+const terr = document.createElement('canvas');
+terr.width = terr.height = MAP_PX;
+const mapInfo = document.getElementById('mapinfo');
+const ZOOMS = [1, 2, 4, 8];
+let mapOpen = false, mapZ = 1, mapCX = 0, mapCZ = 0;
+function mapColor(h) {
+  if (h <= 11) return [227, 215, 154];
+  if (h >= 36) return [240, 240, 240];
+  if (h >= 29) return [138, 141, 145];
+  const t = Math.max(0, Math.min(1, (h - 12) / 17));
+  return [Math.round(98 - 30 * t), Math.round(176 - 50 * t), Math.round(67 - 20 * t)];
+}
+function renderTerrain() {
+  const bpp = ZOOMS[mapZ];
+  const t = terr.getContext('2d');
+  const img = t.createImageData(MAP_PX, MAP_PX);
+  for (let py = 0; py < MAP_PX; py++) for (let px = 0; px < MAP_PX; px++) {
+    const wx = Math.floor(mapCX + (px - MAP_PX / 2) * bpp), wz = Math.floor(mapCZ + (py - MAP_PX / 2) * bpp);
+    const col = mapColor(heightAt(wx, wz));
+    const o = (py * MAP_PX + px) * 4;
+    img.data[o] = col[0]; img.data[o + 1] = col[1]; img.data[o + 2] = col[2]; img.data[o + 3] = 255;
+  }
+  t.putImageData(img, 0, 0);
+}
+function drawMap() {
+  const bpp = ZOOMS[mapZ];
+  const sx = (wx) => (wx - mapCX) / bpp + MAP_PX / 2, sz = (wz) => (wz - mapCZ) / bpp + MAP_PX / 2;
+  mctx.drawImage(terr, 0, 0);
+  const dot = (wx, wz, col, r) => { const x = sx(wx), y = sz(wz); if (x < 0 || y < 0 || x > MAP_PX || y > MAP_PX) return; mctx.fillStyle = col; mctx.beginPath(); mctx.arc(x, y, r, 0, 7); mctx.fill(); mctx.strokeStyle = '#000'; mctx.lineWidth = 1; mctx.stroke(); };
+  dot(SPAWN[0], SPAWN[1], '#ffd666', 5);
+  if (ship) dot(ship.x, ship.z, '#7fe9ff', 5);
+  if (car && !car.dead) { const x = sx(car.x), y = sz(car.z); if (x > 0 && y > 0 && x < MAP_PX && y < MAP_PX) { mctx.fillStyle = '#ff8a2a'; mctx.fillRect(x - 5, y - 5, 10, 10); mctx.strokeStyle = '#000'; mctx.strokeRect(x - 5, y - 5, 10, 10); } }
+  for (const m of monsters) dot(m.x, m.z, '#3fd14a', 3);
+  // jugador: flecha que mira hacia donde miras (arriba del mapa = norte)
+  const px = sx(P.x), pz = sz(P.z), a = Math.atan2(-Math.cos(yaw), -Math.sin(yaw));
+  mctx.save(); mctx.translate(px, pz); mctx.rotate(a);
+  mctx.fillStyle = '#e0303a'; mctx.strokeStyle = '#fff'; mctx.lineWidth = 2;
+  mctx.beginPath(); mctx.moveTo(9, 0); mctx.lineTo(-6, 6); mctx.lineTo(-3, 0); mctx.lineTo(-6, -6); mctx.closePath(); mctx.fill(); mctx.stroke();
+  mctx.restore();
+  mapInfo.textContent = 'X ' + Math.round(P.x) + ' · Z ' + Math.round(P.z) + ' · 1 punto = ' + bpp + (bpp === 1 ? ' bloque' : ' bloques');
+}
+function setMap(v) {
+  if (v === mapOpen) return;
+  mapOpen = v;
+  mapEl.style.display = v ? 'flex' : 'none';
+  if (v) {
+    menuOpen = true; mining = false;
+    for (const k in keys) keys[k] = false;
+    swingEnd();
+    mapCX = P.x; mapCZ = P.z; renderTerrain(); drawMap();
+    if (document.pointerLockElement) document.exitPointerLock();
+  } else {
+    menuOpen = false;
+    if (!fallback) lockPointer();
+  }
+}
+document.getElementById('mapclose').addEventListener('click', () => setMap(false));
+document.getElementById('bMap').addEventListener('click', (e) => { e.stopPropagation(); setMap(!mapOpen); });
+document.getElementById('mapin').addEventListener('click', () => { mapZ = Math.max(0, mapZ - 1); renderTerrain(); drawMap(); });
+document.getElementById('mapout').addEventListener('click', () => { mapZ = Math.min(ZOOMS.length - 1, mapZ + 1); renderTerrain(); drawMap(); });
+
 const mineBar = document.getElementById('mine');
 const mineFill = mineBar.firstElementChild;
 const overlay = document.getElementById('overlay');
@@ -1237,10 +1529,11 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return;
   keys[e.code] = true;
   if (e.code === 'F5' || e.code === 'KeyV') cycleView();
-  if (e.code === 'KeyC' && (locked || fallback || menuOpen)) { setMenu(!menuOpen); return; }
+  if (e.code === 'KeyM' && (locked || fallback || mapOpen) && (!menuOpen || mapOpen)) { setMap(!mapOpen); return; }
+  if (e.code === 'KeyC' && !mapOpen && (locked || fallback || menuOpen)) { setMenu(!menuOpen); return; }
   if (menuOpen) return;
   if (e.code === 'KeyF') { P.fly = !P.fly; P.vy = 0; }
-  if (e.code === 'KeyE') { if (flying) endFlight(); else if (shipNear()) boardShip(); else usePower(); }
+  if (e.code === 'KeyE') { if (!actionPress()) usePower(); }
   if (e.code === 'KeyQ') secondaryDown();
   if (e.code >= 'Digit1' && e.code <= 'Digit9') selectSlot(+e.code.slice(5) - 1);
 });
@@ -1321,12 +1614,13 @@ function frame(now) {
   }
   if (deadT > 0) { for (const k in keys) keys[k] = false; }
   if (!isFinite(P.x + P.y + P.z)) placeAtSpawn();
-  else if (!P.fly && !flying && !ifly && !(thorFlyT > 0) && !rope && collides(P.x, P.y, P.z)) unstick();
+  else if (!P.fly && !flying && !ifly && !driving && !(thorFlyT > 0) && !rope && collides(P.x, P.y, P.z)) unstick();
   updateWorld(5);
   if (editsDirty && now - lastWorldSave > 3000) { saveEdits(); lastWorldSave = now; }
   let moving = false;
   const n = Math.max(1, Math.ceil(dt / 0.016));
   if (flying) { moving = true; if (active()) for (let i = 0; i < n; i++) flightStep(dt / n); }
+  else if (driving) { moving = true; if (active()) { for (let i = 0; i < n; i++) carStep(dt / n); } yaw = car.yaw; pitch = -0.32; }
   else if (ifly || thorFlyT > 0) { if (active()) for (let i = 0; i < n; i++) moving = heroFlyStep(dt / n); }
   else if (rope) { moving = true; if (active()) for (let i = 0; i < n; i++) swingStep(dt / n); }
   else for (let i = 0; i < n; i++) moving = physics(dt / n);
@@ -1335,9 +1629,9 @@ function frame(now) {
   const eye = [P.x, P.y + EYE, P.z];
   const d = lookDir();
   let cam = eye;
-  if (third) {
-    const sg = front ? 1 : -1;            // de frente: la cámara va delante y mira hacia ti
-    const maxD = flying ? 7 : front ? 3.4 : 4.2;
+  if (third || driving) {
+    const sg = front && !driving ? 1 : -1;            // de frente: la cámara va delante y mira hacia ti
+    const maxD = driving ? 8 : flying ? 7 : front ? 3.4 : 4.2;
     let dist = maxD;
     for (let t = 0.3; t <= maxD; t += 0.1) {
       if (solid(Math.floor(eye[0] + sg * d[0] * t), Math.floor(eye[1] + sg * d[1] * t), Math.floor(eye[2] + sg * d[2] * t))) { dist = Math.max(0.3, t - 0.25); break; }
@@ -1348,7 +1642,7 @@ function frame(now) {
   if (front) camera.rotation.set(-pitch, yaw + Math.PI, 0); else camera.rotation.set(pitch, yaw, 0);
 
   // Modelo
-  model.visible = third && !flying;
+  model.visible = third && !flying && !driving;
   if (third) {
     model.position.set(P.x, P.y, P.z);
     const hf = ifly || thorFlyT > 0;
@@ -1365,7 +1659,7 @@ function frame(now) {
   }
 
   // Bloque apuntado
-  target = active() && !flying ? raycast(eye, d, REACH) : null;
+  target = active() && !flying && !driving ? raycast(eye, d, REACH) : null;
   hl.visible = !!target && !front;
   if (target) hl.position.set(target.pos[0] + 0.5, target.pos[1] + 0.5, target.pos[2] + 0.5);
 
@@ -1373,6 +1667,8 @@ function frame(now) {
   updateMonsters(dt);
   updateShip(dt, now);
   updateHero(dt, now);
+  updateCar(dt, now);
+  if (mapOpen) drawMap();
   powerCd = Math.max(0, powerCd - dt);
   shieldT = Math.max(0, shieldT - dt);
   powerFill.style.width = (POWERS[curSkin].passive ? 0 : (powerCd / powerMax) * 100) + '%';
@@ -1442,7 +1738,7 @@ function frame(now) {
 
   renderer.clear();
   renderer.render(scene, camera);
-  if (!third && !flying) {
+  if (!third && !flying && !driving) {
     renderer.clearDepth();
     renderer.render(handScene, handCam);
   }
@@ -1685,4 +1981,4 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
 }
 
 // Útil para pruebas
-window.__game = { get ifly() { return ifly; }, get ironEnergy() { return ironEnergy; }, get rope() { return rope; }, get ham() { return ham; }, get thorFlyT() { return thorFlyT; }, secondaryDown, secondaryUp, get kills() { return kills; }, get ship() { return ship; }, get flying() { return flying; }, get flyT() { return flyT; }, boardShip, shipNear, spawnShip, hitMonster, usePower, applySkin, saveEdits, edits, chunkMeshes, chunks, heightAt, SPAWN, get RD() { return RD; }, get shieldT() { return shieldT; }, get powerCd() { return powerCd; }, placeAtSpawn, unstick, damagePlayer, get hp() { return hp; }, get deadT() { return deadT; }, saveCurrent, get current() { return current; }, get users() { return users; }, switchUser, set, P, monsters, spawnMonster, get held() { return held; }, get hasPick() { return hasPick; }, items, get hasAxe() { return hasAxe; }, breakTime, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, setThird, setView, get viewMode() { return viewMode; }, keys, get target() { return target; }, enterFallback, breakBlock, placeBlock, get: get, inv, setSel: (i) => selectSlot(i) };
+window.__game = { get car() { return car; }, get driving() { return driving; }, get carKills() { return carKills; }, spawnCar, boardCar, exitCar, carNear, actionPress, setMap, get mapOpen() { return mapOpen; }, get ifly() { return ifly; }, get ironEnergy() { return ironEnergy; }, get rope() { return rope; }, get ham() { return ham; }, get thorFlyT() { return thorFlyT; }, secondaryDown, secondaryUp, get kills() { return kills; }, get ship() { return ship; }, get flying() { return flying; }, get flyT() { return flyT; }, boardShip, shipNear, spawnShip, hitMonster, usePower, applySkin, saveEdits, edits, chunkMeshes, chunks, heightAt, SPAWN, get RD() { return RD; }, get shieldT() { return shieldT; }, get powerCd() { return powerCd; }, placeAtSpawn, unstick, damagePlayer, get hp() { return hp; }, get deadT() { return deadT; }, saveCurrent, get current() { return current; }, get users() { return users; }, switchUser, set, P, monsters, spawnMonster, get held() { return held; }, get hasPick() { return hasPick; }, items, get hasAxe() { return hasAxe; }, breakTime, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, setThird, setView, get viewMode() { return viewMode; }, keys, get target() { return target; }, enterFallback, breakBlock, placeBlock, get: get, inv, setSel: (i) => selectSlot(i) };

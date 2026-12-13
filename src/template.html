@@ -99,7 +99,7 @@
   #rotate p{margin:0}
   @keyframes gira{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
   @keyframes ocultar{0%,70%{opacity:1}100%{opacity:0;visibility:hidden}}
-  @media (orientation:portrait){body.touch #rotate{display:flex}body.touch #bView,body.touch #bMenu,body.touch #bFull{top:104px}}
+  @media (orientation:portrait){body.touch #rotate{display:flex}body.touch #bView,body.touch #bMenu,body.touch #bFull,body.touch #bMap{top:104px}}
   #hearts{position:fixed;bottom:98px;left:50%;transform:translateX(-50%);display:flex;gap:1px;pointer-events:none;font-size:22px;line-height:1;text-shadow:0 1px 2px #000;z-index:2}
   #hearts span{color:#e0303a}
   #hearts span.e{color:rgba(25,25,35,.6)}
@@ -127,6 +127,19 @@
   body.touch #power2{right:calc(200px + env(safe-area-inset-right));bottom:calc(112px + env(safe-area-inset-bottom));min-width:0;width:68px;height:68px;border-radius:50%;padding:0;justify-content:center;flex-direction:column;gap:0}
   body.touch #power2 .ds{display:none}
   body.touch #power2 .nm{font-size:10px}
+  #bHood{display:none;position:fixed;left:50%;bottom:190px;transform:translateX(-50%);z-index:4;background:#444c58;color:#fff;border:2px solid #fff;border-radius:12px;padding:8px 16px;font-size:15px;font-weight:700;cursor:pointer}
+  body.touch #bHood{bottom:76px}
+  #bMap{display:none;position:fixed;top:8px;right:calc(192px + env(safe-area-inset-right));z-index:6;background:rgba(0,0,0,.45);color:#fff;border:2px solid rgba(255,255,255,.5);border-radius:8px;padding:8px 12px;font-size:14px;cursor:pointer}
+  body.touch #bMap,body.fb #bMap{display:block}
+  #map{display:none;position:fixed;inset:0;z-index:9;background:rgba(10,20,40,.7);align-items:center;justify-content:center}
+  #map .box{background:rgba(20,28,40,.96);border:2px solid rgba(255,255,255,.3);border-radius:12px;padding:12px 14px;color:#fff;text-align:center}
+  #map h2{margin:0 0 8px;font-size:18px}
+  #mapc{width:min(72vh,86vw);height:min(72vh,86vw);image-rendering:pixelated;border:2px solid #000;border-radius:6px;display:block;margin:0 auto}
+  #map .row{display:flex;gap:8px;justify-content:center;margin-top:8px}
+  #map button{background:#3fa34d;color:#fff;border:0;border-radius:6px;padding:8px 14px;font-size:15px;cursor:pointer}
+  #map button.gray{background:#555}
+  #mapinfo{margin-top:6px;font-size:12px;opacity:.85}
+  #map .lg{font-size:11px;opacity:.8;margin-top:4px}
   #shieldfx{position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 0 90px 28px rgba(90,160,255,.75);border:3px solid rgba(160,205,255,.8);opacity:0;z-index:2;box-sizing:border-box}
   #bBoard{display:none;position:fixed;left:50%;bottom:130px;transform:translateX(-50%);z-index:4;background:#3fa34d;color:#fff;border:2px solid #fff;border-radius:12px;padding:12px 22px;font-size:18px;font-weight:700;cursor:pointer;box-shadow:0 0 16px rgba(127,233,255,.9)}
   body.touch #bBoard{bottom:24px}
@@ -141,10 +154,11 @@
   .ucard .av{width:40px!important;height:52px!important}
   #hud{position:fixed;top:10px;left:12px;color:#fff;font-size:13px;line-height:1.5;text-shadow:0 1px 3px #000;pointer-events:none}
   #overlay{position:fixed;inset:0;z-index:10;background:rgba(10,20,40,.62);display:flex;align-items:center;justify-content:center;cursor:pointer;color:#fff;text-align:center}
-  #overlay .box{max-width:460px;padding:28px 34px;background:rgba(0,0,0,.45);border-radius:12px}
+  #overlay{overflow:auto}
+  #overlay .box{max-width:480px;padding:20px 28px;margin:auto;background:rgba(0,0,0,.45);border-radius:12px}
   #overlay h1{margin:0 0 6px;font-size:34px}
   #overlay p{margin:6px 0;opacity:.9}
-  #overlay table{margin:14px auto 0;text-align:left;font-size:14px;border-spacing:0 3px}
+  #overlay table{margin:10px auto 0;text-align:left;font-size:13px;border-spacing:0 2px}
   #overlay td:first-child{padding-right:18px;color:#ffd666;font-weight:600}
   #overlay .go{margin-top:16px;font-size:18px;font-weight:700;background:#3fa34d;display:inline-block;padding:10px 26px;border-radius:8px}
   #fb{display:none;position:fixed;top:10px;right:12px;max-width:260px;color:#fff;font-size:12px;background:rgba(0,0,0,.5);padding:8px 10px;border-radius:6px}
@@ -157,6 +171,7 @@
 <div id="hurt"></div>
 <div id="shipfx"></div>
 <div id="flyhud"></div>
+<button id="bHood">🔧 Abrir capó</button>
 <button id="bBoard">🚀 Subir a la nave</button>
 <div id="shieldfx"></div>
 <button id="power2"><i></i><span class="ic"></span><span class="tx"><span class="nm"></span><span class="ds"></span></span></button>
@@ -165,12 +180,14 @@
 <div id="mine"><i></i></div>
 <div id="bname"></div>
 <div id="hotbar"></div>
-<div id="hud"><span id="mode"></span> · <span id="fps"></span> · Zombis <span id="kills">0</span>/3</div>
+<div id="hud"><span id="mode"></span> · <span id="fps"></span> · Nave <span id="kills">0</span>/3 · Auto <span id="ckills">0</span>/4</div>
 <div id="items"></div>
+<div id="map"><div class="box"><h2>🗺️ Mapa</h2><canvas id="mapc"></canvas><div id="mapinfo"></div><div class="lg">Flecha roja: tú · Amarillo: inicio · Celeste: nave · Naranja: auto · Verde: zombis</div><div class="row"><button id="mapin" class="gray">➕ Acercar</button><button id="mapout" class="gray">➖ Alejar</button><button id="mapclose">Cerrar</button></div></div></div>
 <div id="craft"><div class="box"><h2>Construir</h2><p>Tecla C para cerrar. Madera: rompe árboles. Piedra: rompe rocas.</p><div id="craftlist"></div><button id="craftclose">Cerrar</button></div></div>
 <div id="touch"><div id="lookpad"></div>
 <div id="dpad"><button class="up" data-k="KeyW">▲</button><button class="lf" data-k="KeyA">◀</button><button class="rt" data-k="KeyD">▶</button><button class="dn" data-k="KeyS">▼</button></div>
 <div id="actions"><button id="bJump">Saltar</button><button id="bPlace">Colocar</button><button id="bBreak">Romper</button></div></div>
+<button id="bMap">🗺️ Mapa</button>
 <button id="bView">👁 Vista</button>
 <button id="bMenu">☰ Menú</button>
 <div id="profiles"><div class="pbox"><h1>Voxel Mundo</h1><p>¿Quién juega?</p><div id="cards"></div><div id="pnote"></div><button id="installBtn">Instalar como app</button><div id="iostip">En iPhone: toca Compartir y luego “Añadir a pantalla de inicio” para abrirlo en pantalla completa.</div></div></div>
@@ -194,6 +211,8 @@
     <tr><td>C</td><td>Construir (palos, pico, hacha)</td></tr>
     <tr><td>E</td><td>Poder de tu armadura (o subir a la nave)</td></tr>
     <tr><td>Q</td><td>2º poder: Iron Man y Thor vuelan (Q otra vez aterriza) · Spider-Man se columpia (mantén)</td></tr>
+    <tr><td>M</td><td>Mapa</td></tr>
+    <tr><td>4 zombis</td><td>Aparece un auto: E sube y baja (W A S D conducir)</td></tr>
     <tr><td>3 zombis</td><td>Llega una nave para volar (S frena, E aterriza)</td></tr>
     <tr><td>Clic en monstruo</td><td>Pegarle (con la mano o herramienta)</td></tr>
     <tr><td>F</td><td>Modo vuelo (Shift baja)</td></tr>
