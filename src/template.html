@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Voxel Mundo</title>
 <meta name="claude:search" content="Juego 3D de bloques tipo Minecraft que corre en el navegador. Caminas por un terreno generado, cambias entre primera y tercera persona, y rompes y colocas bloques de colores lisos (low-poly). Sandbox voxel.">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <style>
   html,body{margin:0;height:100%;overflow:hidden;background:#9ccfff;font-family:system-ui,sans-serif;user-select:none}
   #c{position:fixed;inset:0;width:100%;height:100%;display:block}
@@ -32,8 +32,29 @@
   .rec button,#craftclose{background:#3fa34d;color:#fff;border:0;border-radius:6px;padding:8px 14px;font-size:14px;cursor:pointer}
   .rec button:disabled{background:#555;color:#aaa;cursor:default}
   #craftclose{background:#444;margin-top:12px;width:100%}
+  html,body{touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none}
+  #touch{display:none;position:fixed;inset:0;pointer-events:none;z-index:3}
+  body.touch #touch{display:block}
+  #lookpad{position:absolute;inset:0;pointer-events:auto;touch-action:none}
+  #touch button{pointer-events:auto;touch-action:none;border:2px solid rgba(255,255,255,.55);background:rgba(0,0,0,.35);color:#fff;font-weight:700;border-radius:50%;-webkit-tap-highlight-color:transparent}
+  #touch button.on{background:rgba(255,214,102,.65);color:#000}
+  #dpad{position:absolute;left:18px;bottom:18px;width:150px;height:150px;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);gap:4px}
+  #dpad button{border-radius:12px;font-size:22px}
+  #dpad .up{grid-area:1/2}#dpad .lf{grid-area:2/1}#dpad .rt{grid-area:2/3}#dpad .dn{grid-area:3/2}
+  #actions button{position:absolute;font-size:15px}
+  #bBreak{right:22px;bottom:28px;width:96px;height:96px;background:rgba(200,60,50,.45)!important}
+  #bPlace{right:132px;bottom:22px;width:76px;height:76px}
+  #bJump{right:40px;bottom:136px;width:76px;height:76px}
+  body.touch #hotbar{bottom:auto;top:8px;gap:2px;z-index:4}
+  body.touch .slot{width:36px;height:36px;border-width:2px;padding:3px}
+  body.touch #bname{bottom:auto;top:54px;font-size:13px}
+  body.touch #hud{top:62px}
+  body.touch #items{top:84px}
+  body.touch .keys{display:none}
+  .only-touch{display:none}
+  body.touch .only-touch{display:block}
   #hud{position:fixed;top:10px;left:12px;color:#fff;font-size:13px;line-height:1.5;text-shadow:0 1px 3px #000;pointer-events:none}
-  #overlay{position:fixed;inset:0;background:rgba(10,20,40,.62);display:flex;align-items:center;justify-content:center;cursor:pointer;color:#fff;text-align:center}
+  #overlay{position:fixed;inset:0;z-index:10;background:rgba(10,20,40,.62);display:flex;align-items:center;justify-content:center;cursor:pointer;color:#fff;text-align:center}
   #overlay .box{max-width:460px;padding:28px 34px;background:rgba(0,0,0,.45);border-radius:12px}
   #overlay h1{margin:0 0 6px;font-size:34px}
   #overlay p{margin:6px 0;opacity:.9}
@@ -52,11 +73,15 @@
 <div id="hud"><span id="mode"></span> · <span id="fps"></span></div>
 <div id="items"></div>
 <div id="craft"><div class="box"><h2>Construir</h2><p>Tecla C para cerrar. Madera: rompe árboles. Piedra: rompe rocas.</p><div id="craftlist"></div><button id="craftclose">Cerrar</button></div></div>
+<div id="touch"><div id="lookpad"></div>
+<div id="dpad"><button class="up" data-k="KeyW">▲</button><button class="lf" data-k="KeyA">◀</button><button class="rt" data-k="KeyD">▶</button><button class="dn" data-k="KeyS">▼</button></div>
+<div id="actions"><button id="bJump">Saltar</button><button id="bPlace">Colocar</button><button id="bBreak">Romper</button></div></div>
 <div id="fb">El navegador no permitió capturar el mouse. Mira con las flechas del teclado; mantén clic izq. para romper, clic der. para colocar.</div>
 <div id="overlay"><div class="box">
   <h1>Voxel Mundo</h1>
   <p>Empiezas con la mano: tierra, arena, pasto y madera se rompen igual. La piedra pide un pico.</p>
-  <table>
+  <p class="only-touch">Flechas: moverte · Arrastra el dedo: mirar · Romper: mantén apretado · Colocar: toca · Barra de arriba: elegir bloque</p>
+  <table class="keys">
     <tr><td>W A S D</td><td>Moverse</td></tr>
     <tr><td>Mouse</td><td>Mirar</td></tr>
     <tr><td>Espacio</td><td>Saltar (en vuelo: subir)</td></tr>

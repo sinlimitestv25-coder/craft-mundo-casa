@@ -615,7 +615,7 @@ function lockPointer() {
 function enterFallback() {
   fallback = true;
   overlay.style.display = 'none';
-  document.getElementById('fb').style.display = 'block';
+  document.getElementById('fb').style.display = touchMode ? 'none' : 'block';
 }
 document.addEventListener('pointerlockchange', () => {
   locked = document.pointerLockElement === canvas;
@@ -623,7 +623,7 @@ document.addEventListener('pointerlockchange', () => {
   overlay.style.display = (locked || fallback || menuOpen) ? 'none' : 'flex';
 });
 document.addEventListener('pointerlockerror', enterFallback);
-overlay.addEventListener('click', lockPointer);
+overlay.addEventListener('click', () => (touchMode ? enterFallback() : lockPointer()));
 const active = () => (locked || fallback) && !menuOpen;
 
 document.addEventListener('mousemove', (e) => {
@@ -639,6 +639,41 @@ canvas.addEventListener('mousedown', (e) => {
   else if (e.button === 2) placeBlock();
 });
 addEventListener('mouseup', (e) => { if (e.button === 0) mining = false; });
+
+/* ---------- Controles táctiles (celular) ---------- */
+const touchMode = matchMedia('(pointer: coarse)').matches || location.hash === '#touch';
+if (touchMode) {
+  document.body.classList.add('touch');
+  const hold = (el, onDown, onUp) => {
+    const down = (e) => { e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (_) { /* nada */ } el.classList.add('on'); onDown(); };
+    const up = () => { el.classList.remove('on'); onUp(); };
+    el.addEventListener('pointerdown', down);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+    el.addEventListener('lostpointercapture', up);
+  };
+  document.querySelectorAll('#dpad button').forEach((b) => hold(b, () => { keys[b.dataset.k] = true; }, () => { keys[b.dataset.k] = false; }));
+  hold(document.getElementById('bJump'), () => { keys.Space = true; }, () => { keys.Space = false; });
+  hold(document.getElementById('bBreak'), () => { if (!active()) return; mining = true; clickPending = true; startSwing(); }, () => { mining = false; });
+  hold(document.getElementById('bPlace'), () => { if (active()) placeBlock(); }, () => {});
+  // Arrastrar el dedo para mirar
+  const pad = document.getElementById('lookpad');
+  let lookId = null, lx = 0, ly = 0;
+  pad.addEventListener('pointerdown', (e) => {
+    if (lookId !== null) return;
+    lookId = e.pointerId; lx = e.clientX; ly = e.clientY;
+    try { pad.setPointerCapture(e.pointerId); } catch (_) { /* nada */ }
+  });
+  pad.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== lookId || !active()) return;
+    yaw -= (e.clientX - lx) * 0.006;
+    pitch = Math.max(-1.55, Math.min(1.55, pitch - (e.clientY - ly) * 0.006));
+    lx = e.clientX; ly = e.clientY;
+  });
+  const endLook = (e) => { if (e.pointerId === lookId) lookId = null; };
+  pad.addEventListener('pointerup', endLook);
+  pad.addEventListener('pointercancel', endLook);
+}
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('wheel', (e) => { if (active()) selectSlot(sel + (e.deltaY > 0 ? 1 : -1)); }, { passive: true });
 addEventListener('keydown', (e) => {
