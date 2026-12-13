@@ -281,6 +281,20 @@ function makePick() {
   g.add(handle, head, tipA, tipB);
   return g;
 }
+function makeWeapon(kind) {
+  const g = new Group();
+  const add = (w, h, d, c, y, z) => { const m = new Mesh(new BoxGeometry(w, h, d), new MeshBasicMaterial({ color: c })); m.position.set(0, y, z || 0); g.add(m); };
+  if (kind === 'rumi') {            // espada
+    add(0.06, 0.26, 0.06, 0x2a1a3a, 0.1); add(0.3, 0.05, 0.1, 0xe5b92e, 0.25);
+    add(0.05, 0.8, 0.1, 0xd8e8ff, 0.68); add(0.02, 0.8, 0.12, 0xffffff, 0.68); add(0.04, 0.1, 0.08, 0xffffff, 1.12);
+  } else if (kind === 'mira') {     // glaive
+    add(0.05, 1.0, 0.05, 0x3a1520, 0.35); add(0.04, 0.38, 0.16, 0xff6b78, 1.05, -0.04); add(0.04, 0.14, 0.08, 0xffffff, 1.3, -0.08);
+  } else {                          // cuchillo
+    add(0.06, 0.22, 0.06, 0x222222, 0.1); add(0.16, 0.04, 0.06, 0xb8c0cc, 0.22); add(0.04, 0.34, 0.08, 0xeaf2f8, 0.4);
+  }
+  return g;
+}
+const weap3 = {}, handW = {};
 let axe3, handAxe, pick3, handPick, handSleeve, handSkin;
 {
   axe3 = makeAxe();
@@ -293,6 +307,7 @@ let axe3, handAxe, pick3, handPick, handSleeve, handSkin;
   pick3.position.set(0, -0.72, -0.12);
   pick3.rotation.x = -1.2;
   armR.add(pick3);
+  for (const k of ['rumi', 'mira', 'zoey']) { const w = makeWeapon(k); w.scale.setScalar(0.9); w.position.set(0, -0.72, -0.12); w.rotation.x = -1.2; w.visible = false; armR.add(w); weap3[k] = w; }
 }
 
 /* ---------- Mano en primera persona (se dibuja encima de todo) ---------- */
@@ -311,6 +326,7 @@ const hand = new Group();
   handPick.position.set(0, 0.03, -0.62);
   handPick.rotation.set(0.2, 0, 0);
   hand.add(handSleeve, handSkin, handAxe, handPick);
+  for (const k of ['rumi', 'mira', 'zoey']) { const w = makeWeapon(k); w.position.set(0, 0.03, -0.62); w.rotation.set(0.2, 0, 0); w.visible = false; hand.add(w); handW[k] = w; }
 }
 hand.scale.setScalar(0.72);
 handScene.add(hand);
@@ -331,6 +347,9 @@ const POWERS = {
   capitan: { icon: '\uD83D\uDEE1\uFE0F', name: 'Escudo', cd: 8, desc: 'Sin da\u00F1o 4 s' },
   verde:   { icon: '\uD83D\uDCAA', name: 'Fuerza', passive: true, desc: 'Golpes de 2 corazones' },
   thor:    { icon: '\uD83D\uDD28', name: 'Martillo', cd: 4, desc: 'Lanzar: 2 corazones' },
+  rumi:    { icon: '\uD83D\uDDE1\uFE0F', name: 'Espada', cd: 2, desc: 'Tajo: 2 corazones' },
+  mira:    { icon: '\uD83C\uDF00', name: 'Giro', cd: 4, desc: 'Giro: 2 corazones' },
+  zoey:    { icon: '\uD83D\uDD2A', name: 'Cuchillos', cd: 3, desc: '3 cuchillos' },
 };
 // Segundo poder (tecla Q): volar con energía (Iron Man), columpio (Spider-Man), volar con el martillo (Thor)
 const POWERS2 = {
@@ -367,15 +386,20 @@ function refreshPower() {
 
 /* ---------- Armaduras (inspiradas en superhéroes, sin logos) ---------- */
 const SKINS = {
-  rojo:    { name: 'Rojo y Oro',     head: 0xc4282d, hair: 0xc4282d, eyes: 0xffffff, torso: 0xc4282d, arm: 0xc4282d, glove: 0xe5b92e, leg: 0xc4282d, boot: 0xe5b92e, plate: 0xe5b92e, glow: 0x7fe9ff },
-  verde:   { name: 'Gigante Verde',  head: 0x5db346, hair: 0x23301a, eyes: 0x16260f, torso: 0x5db346, arm: 0x5db346, glove: 0x5db346, leg: 0x6b3f8f, boot: 0x5db346 },
-  capitan: { name: 'Azul y Rojo',    head: 0xf0c39a, hair: 0x2b4f9c, eyes: 0x222222, torso: 0x2b4f9c, arm: 0x2b4f9c, glove: 0xc4282d, leg: 0x2b4f9c, boot: 0xc4282d, belt: true },
-  thor:    { name: 'Dios del Trueno', head: 0xf0c39a, hair: 0xe8c765, eyes: 0x222222, torso: 0x6b7684, arm: 0x6b7684, glove: 0x9aa3ad, leg: 0x2a2f38, boot: 0x5a4632, cape: true },
-  spider:  { name: 'Trepamuros',     head: 0xc4282d, hair: 0xc4282d, eyes: 0xffffff, torso: 0xc4282d, arm: 0xc4282d, glove: 0xc4282d, leg: 0x2b4f9c, boot: 0xc4282d, web: true, bigEyes: true },
+  rojo:    { name: 'Rojo y Oro',     short: 'Iron Man',        head: 0xc4282d, hair: 0xc4282d, eyes: 0xffffff, torso: 0xc4282d, arm: 0xc4282d, glove: 0xe5b92e, leg: 0xc4282d, boot: 0xe5b92e, plate: 0xe5b92e, glow: 0x7fe9ff },
+  verde:   { name: 'Gigante Verde',  short: 'Hulk',            head: 0x5db346, hair: 0x23301a, eyes: 0x16260f, torso: 0x5db346, arm: 0x5db346, glove: 0x5db346, leg: 0x6b3f8f, boot: 0x5db346 },
+  capitan: { name: 'Azul y Rojo',    short: 'Capit\u00E1n Am\u00E9rica', head: 0xf0c39a, hair: 0x2b4f9c, eyes: 0x222222, torso: 0x2b4f9c, arm: 0x2b4f9c, glove: 0xc4282d, leg: 0x2b4f9c, boot: 0xc4282d, belt: true },
+  spider:  { name: 'Trepamuros',     short: 'Spider-Man',      head: 0xc4282d, hair: 0xc4282d, eyes: 0xffffff, torso: 0xc4282d, arm: 0xc4282d, glove: 0xc4282d, leg: 0x2b4f9c, boot: 0xc4282d, web: true, bigEyes: true },
+  thor:    { name: 'Dios del Trueno', short: 'Thor',           head: 0xf0c39a, hair: 0xe8c765, eyes: 0x222222, torso: 0x6b7684, arm: 0x6b7684, glove: 0x9aa3ad, leg: 0x2a2f38, boot: 0x5a4632, cape: true },
+  rumi:    { name: 'Cazadora Violeta', short: 'Rumi',          head: 0xf0c39a, hair: 0x7a3fd0, eyes: 0x222222, torso: 0x1b1c2b, arm: 0x1b1c2b, glove: 0x7a3fd0, leg: 0x1b1c2b, boot: 0x7a3fd0, hb: { s: 1, y: 1.15 }, weapon: 'rumi', hunter: true },
+  mira:    { name: 'Cazadora Roja',  short: 'Mira',            head: 0xf0c39a, hair: 0x14121a, eyes: 0x222222, torso: 0x2a1520, arm: 0x2a1520, glove: 0xc4282d, leg: 0x14121a, boot: 0xc4282d, pony: true, weapon: 'mira', hunter: true },
+  zoey:    { name: 'Cazadora Celeste', short: 'Zoey',          head: 0xf0c39a, hair: 0x2fb5d9, eyes: 0x222222, torso: 0x2a7fb0, arm: 0x2a7fb0, glove: 0xf2f2f2, leg: 0x20242f, boot: 0xf2f2f2, hb: { s: 0.4, y: 1.5 }, weapon: 'zoey', hunter: true },
 };
 const SKIN_KEYS = Object.keys(SKINS);
 const plate = part(0.4, 0.32, 0.02, 0xe5b92e, 0, 1.54, -0.2515);
 const cape = part(0.5, 0.95, 0.05, 0xc4282d, 0, 0.95, 0.17);
+const hairBack = part(0.54, 0.95, 0.1, 0x7a3fd0, 0, 1.15, 0.22);
+const pony = part(0.16, 0.55, 0.16, 0x14121a, 0, 1.62, 0.33);
 const glow = part(0.16, 0.16, 0.02, 0x7fe9ff, 0, 1.1, -0.145);
 const beltRed = part(0.52, 0.09, 0.3, 0xc4282d, 0, 0.66, 0);
 const beltWhite = part(0.52, 0.09, 0.3, 0xf2f2f2, 0, 0.76, 0);
@@ -405,6 +429,8 @@ function applySkin(key) {
   plate.visible = !!k.plate; if (k.plate) plate.material.color.setHex(k.plate);
   glow.visible = !!k.glow; if (k.glow) glow.material.color.setHex(k.glow);
   cape.visible = !!k.cape;
+  hairBack.visible = !!k.hb; if (k.hb) { hairBack.material.color.setHex(k.hair); hairBack.scale.y = k.hb.s; hairBack.position.y = k.hb.y; }
+  pony.visible = !!k.pony; if (k.pony) pony.material.color.setHex(k.hair);
   beltRed.visible = beltWhite.visible = !!k.belt;
   webV.visible = webH.visible = !!k.web;
   handSleeve.material.color.setHex(k.arm);
@@ -669,7 +695,7 @@ function hitMonster(m, dx, dz, dmg) {
     removeMonster(m); spawnT = 6;
     kills++; carKills++;
     let said = false;
-    if (kills >= KILLS_NEEDED) { kills = 0; spawnShip(); said = true; }
+    if (kills >= KILLS_NEEDED) { kills = 0; if (SKINS[curSkin].hunter) spawnDerpy(); else spawnShip(); said = true; }
     if (carKills >= CAR_KILLS) { carKills = 0; if (!driving) { spawnCar(); said = true; } }
     if (!said) flash('Nave ' + kills + '/' + KILLS_NEEDED + ' · Auto ' + carKills + '/' + CAR_KILLS);
   }
@@ -768,11 +794,151 @@ function usePower() {
     shieldT = 4;
   } else if (curSkin === 'thor') {
     if (!throwHammer(d)) return;
+  } else if (curSkin === 'rumi' || curSkin === 'mira' || curSkin === 'zoey') {
+    hunterPower(d);
   }
   powerCd = powerMax = pw.cd;
   startSwing();
 }
 powerEl.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); usePower(); });
+
+/* ---------- Cazadoras: espada, giro, cuchillos y Derpy ---------- */
+const slashM = new Mesh(new BoxGeometry(3.4, 0.1, 0.5), new MeshBasicMaterial({ color: 0xc9a6ff, transparent: true, opacity: 0.85, depthWrite: false }));
+slashM.visible = false; slashM.rotation.order = 'YXZ'; scene.add(slashM);
+const spinM = new Group();
+{
+  [0, 1].forEach((i) => { const m = new Mesh(new BoxGeometry(6.6, 0.08, 0.3), new MeshBasicMaterial({ color: 0xff4d5a, transparent: true, opacity: 0.8, depthWrite: false })); m.rotation.y = i * Math.PI / 2; spinM.add(m); });
+}
+spinM.visible = false; scene.add(spinM);
+let slashT = 0, spinT = 0;
+const knives = [];
+function hunterPower(d) {
+  const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+  if (curSkin === 'rumi') {
+    slashT = 0.25;
+    for (const m of monsters.slice()) {
+      const dx = m.x - P.x, dz = m.z - P.z, dist = Math.hypot(dx, dz);
+      if (dist < 4 && Math.abs(m.y - P.y) < 2.5 && (dx * fx + dz * fz) / (dist || 1) > 0.25) hitMonster(m, dx, dz, 2);
+    }
+  } else if (curSkin === 'mira') {
+    spinT = 0.45;
+    for (const m of monsters.slice()) {
+      const dx = m.x - P.x, dz = m.z - P.z;
+      if (Math.hypot(dx, dz) < 3.6 && Math.abs(m.y - P.y) < 2.5) hitMonster(m, dx, dz, 2);
+    }
+  } else {
+    for (const off of [-0.2, 0, 0.2]) {
+      const a = yaw + off, cp = Math.cos(pitch);
+      const dir = [-Math.sin(a) * cp, Math.sin(pitch), -Math.cos(a) * cp];
+      const mesh = new Mesh(new BoxGeometry(0.07, 0.07, 0.55), new MeshBasicMaterial({ color: 0xeaf2f8 }));
+      scene.add(mesh);
+      knives.push({ x: P.x + dir[0] * 0.6, y: P.y + 1.3, z: P.z + dir[2] * 0.6, dx: dir[0], dy: dir[1], dz: dir[2], life: 0.6, mesh });
+    }
+  }
+}
+function removeKnife(i) { const k = knives[i]; scene.remove(k.mesh); disposeObj(k.mesh); knives.splice(i, 1); }
+
+/* Derpy, el tigre compañero */
+const DERPY_TIME = 60;
+let derpy = null;
+function makeDerpy() {
+  const g = new Group();
+  const add = (w, h, d, c, x, y, z, par) => { const m = new Mesh(new BoxGeometry(w, h, d), new MeshBasicMaterial({ color: c })); m.position.set(x, y, z); (par || g).add(m); return m; };
+  add(0.95, 0.8, 1.5, 0xf08a24, 0, 0.9, 0.1);                 // cuerpo
+  [-0.4, -0.05, 0.3, 0.65].forEach((z) => add(0.99, 0.82, 0.1, 0x2a1a10, 0, 0.9, z)); // rayas
+  add(0.8, 0.75, 0.7, 0xf08a24, 0, 1.2, -0.95);               // cabeza
+  add(0.5, 0.28, 0.12, 0xfff1dc, 0, 1.02, -1.33);             // hocico
+  add(0.14, 0.1, 0.06, 0xff6f91, 0, 1.12, -1.4);              // nariz
+  add(0.26, 0.26, 0.04, 0xffffff, -0.2, 1.35, -1.31);         // ojos: uno grande y otro chico (bizco)
+  add(0.1, 0.1, 0.05, 0x111111, -0.14, 1.32, -1.34);
+  add(0.18, 0.18, 0.04, 0xffffff, 0.2, 1.33, -1.31);
+  add(0.08, 0.08, 0.05, 0x111111, 0.24, 1.36, -1.34);
+  add(0.22, 0.22, 0.12, 0xf08a24, -0.3, 1.66, -0.9);          // orejas
+  add(0.22, 0.22, 0.12, 0xf08a24, 0.3, 1.66, -0.9);
+  add(0.12, 0.12, 0.7, 0xf08a24, 0, 1.1, 1.05);                // cola
+  const legs = [];
+  [[-0.3, -0.45], [0.3, -0.45], [-0.3, 0.65], [0.3, 0.65]].forEach(([x, z]) => {
+    const pv = new Group(); pv.position.set(x, 0.55, z); g.add(pv);
+    add(0.26, 0.55, 0.28, 0xf08a24, 0, -0.27, 0, pv);
+    legs.push(pv);
+  });
+  return { g, legs };
+}
+function removeDerpy() { if (!derpy) return; scene.remove(derpy.g); disposeObj(derpy.g); derpy = null; }
+function spawnDerpy() {
+  if (derpy) { derpy.t = DERPY_TIME; flash('¡Derpy sigue contigo!'); return; }
+  const x = Math.floor(P.x + Math.sin(yaw) * 3), z = Math.floor(P.z + Math.cos(yaw) * 3);
+  let y = H - 1;
+  while (y > 0 && !get(x, y, z)) y--;
+  const m = makeDerpy();
+  scene.add(m.g);
+  derpy = Object.assign(m, { x: x + 0.5, y: y + 1, z: z + 0.5, vy: 0, ground: false, t: DERPY_TIME, atk: 0, anim: 0, yaw: yaw });
+  flash('¡Llegó Derpy, el tigre! Te ayuda a pelear');
+}
+function updateHunter(dt, now) {
+  // tajo de Rumi
+  if (slashT > 0) {
+    slashT -= dt;
+    const k = 1 - slashT / 0.25;
+    slashM.visible = slashT > 0;
+    slashM.position.set(P.x - Math.sin(yaw) * 1.7, P.y + 1.2, P.z - Math.cos(yaw) * 1.7);
+    slashM.rotation.set(0, yaw, (k - 0.5) * 1.8);
+  } else slashM.visible = false;
+  // giro de Mira
+  if (spinT > 0) { spinT -= dt; spinM.visible = spinT > 0; spinM.position.set(P.x, P.y + 1, P.z); spinM.rotation.y += dt * 24; } else spinM.visible = false;
+  // cuchillos de Zoey
+  for (let i = knives.length - 1; i >= 0; i--) {
+    const k = knives[i];
+    const total = 30 * dt, n = Math.max(1, Math.ceil(total / 0.4));
+    let dead = false;
+    for (let j = 0; j < n && !dead; j++) {
+      const st = total / n;
+      k.x += k.dx * st; k.y += k.dy * st; k.z += k.dz * st;
+      if (get(Math.floor(k.x), Math.floor(k.y), Math.floor(k.z))) { dead = true; break; }
+      for (const m of monsters.slice()) {
+        if (Math.hypot(m.x - k.x, m.z - k.z) < 0.9 && k.y > m.y - 0.5 && k.y < m.y + MH + 0.5) { hitMonster(m, m.x - P.x, m.z - P.z, 1); dead = true; break; }
+      }
+    }
+    k.life -= dt;
+    if (dead || k.life <= 0) { removeKnife(i); continue; }
+    k.mesh.position.set(k.x, k.y, k.z);
+    k.mesh.lookAt(k.x + k.dx, k.y + k.dy, k.z + k.dz);
+  }
+  // Derpy
+  if (!derpy) return;
+  const d = derpy;
+  d.t -= dt;
+  if (d.t <= 0) { removeDerpy(); flash('Derpy se fue a descansar'); return; }
+  d.g.visible = d.t > 8 || Math.floor(now / 250) % 2 === 0;
+  let tx = P.x, tz = P.z, chase = null, best = 11;
+  for (const m of monsters) { const dm = Math.hypot(m.x - d.x, m.z - d.z); if (dm < best) { best = dm; chase = m; } }
+  const toP = Math.hypot(P.x - d.x, P.z - d.z);
+  if (toP > 28) { d.x = P.x + Math.sin(yaw) * 3; d.z = P.z + Math.cos(yaw) * 3; d.y = P.y + 1; d.vy = 0; }
+  let want = 0;
+  if (chase && toP < 20) { tx = chase.x; tz = chase.z; want = best > 1.7 ? 6.5 : 0; }
+  else if (toP > 3.5) want = toP > 10 ? 8 : 5;
+  const ddx = tx - d.x, ddz = tz - d.z, dd = Math.hypot(ddx, ddz) || 1;
+  const vx = ddx / dd * want, vz = ddz / dd * want;
+  let blocked = false;
+  const nx = d.x + vx * dt; if (boxHit(nx, d.y, d.z, 0.5, 1.2)) blocked = true; else d.x = nx;
+  const nz = d.z + vz * dt; if (boxHit(d.x, d.y, nz, 0.5, 1.2)) blocked = true; else d.z = nz;
+  d.vy = Math.max(d.vy - 28 * dt, -30);
+  let ny = d.y + d.vy * dt;
+  d.ground = false;
+  if (boxHit(d.x, ny, d.z, 0.5, 1.2)) { if (d.vy < 0) { ny = Math.floor(ny) + 1; d.ground = true; } else ny = Math.floor(ny + 1.2) - 1.2 - 0.001; d.vy = 0; }
+  d.y = ny;
+  if (blocked && d.ground && want > 0) d.vy = 8.6;
+  if (want > 0) d.yaw = Math.atan2(-ddx, -ddz);
+  else if (chase) d.yaw = Math.atan2(-(chase.x - d.x), -(chase.z - d.z));
+  // mordida
+  d.atk -= dt;
+  if (chase && best < 1.9 && d.atk <= 0) { d.atk = 0.8; hitMonster(chase, chase.x - d.x, chase.z - d.z, 1); }
+  d.anim += dt * (want > 0 ? 9 : 0);
+  const sw = Math.sin(d.anim) * 0.7;
+  d.legs[0].rotation.x = sw; d.legs[3].rotation.x = sw; d.legs[1].rotation.x = -sw; d.legs[2].rotation.x = -sw;
+  d.g.position.set(d.x, d.y, d.z);
+  d.g.rotation.y = d.yaw;
+}
 
 /* ---------- Vuelo de héroes, columpio y martillo ---------- */
 function makeHammer() {
@@ -1440,6 +1606,7 @@ function drawMap() {
   const dot = (wx, wz, col, r) => { const x = sx(wx), y = sz(wz); if (x < 0 || y < 0 || x > MAP_PX || y > MAP_PX) return; mctx.fillStyle = col; mctx.beginPath(); mctx.arc(x, y, r, 0, 7); mctx.fill(); mctx.strokeStyle = '#000'; mctx.lineWidth = 1; mctx.stroke(); };
   dot(SPAWN[0], SPAWN[1], '#ffd666', 5);
   if (ship) dot(ship.x, ship.z, '#7fe9ff', 5);
+  if (derpy) dot(derpy.x, derpy.z, '#ffb347', 5);
   if (car && !car.dead) { const x = sx(car.x), y = sz(car.z); if (x > 0 && y > 0 && x < MAP_PX && y < MAP_PX) { mctx.fillStyle = '#ff8a2a'; mctx.fillRect(x - 5, y - 5, 10, 10); mctx.strokeStyle = '#000'; mctx.strokeRect(x - 5, y - 5, 10, 10); } }
   for (const m of monsters) dot(m.x, m.z, '#3fd14a', 3);
   // jugador: flecha que mira hacia donde miras (arriba del mapa = norte)
@@ -1708,6 +1875,7 @@ function frame(now) {
   updateMonsters(dt);
   updateShip(dt, now);
   updateHero(dt, now);
+  updateHunter(dt, now);
   updateCar(dt, now);
   if (mapOpen) drawMap();
   powerCd = Math.max(0, powerCd - dt);
@@ -1744,6 +1912,7 @@ function frame(now) {
   if (target && !mHit) { const w = wantTool(get(target.pos[0], target.pos[1], target.pos[2])); if (w !== 'none') held = w; }
   handAxe.visible = axe3.visible = hasAxe && held === 'axe';
   handPick.visible = pick3.visible = hasPick && held === 'pick';
+  for (const k in weap3) weap3[k].visible = handW[k].visible = curSkin === k && !handAxe.visible && !handPick.visible;
 
   // Romper manteniendo el clic
   let progress = 0;
@@ -1890,7 +2059,7 @@ function renderProfiles() {
   cardsEl.innerHTML = '';
   let focusInput = null;
   users.forEach((u, i) => {
-    const card = el('div', 'ucard' + (u ? '' : ' empty'));
+    const card = el('div', 'ucard' + (u ? '' : ' empty') + ((creating === i || editing === i) ? ' editing' : ''));
     if ((!u && creating === i) || (u && editing === i)) {
       const isEdit = !!u;
       card.classList.remove('empty');
@@ -1901,9 +2070,11 @@ function renderProfiles() {
       const cols = el('div', 'cols');
       const skName = el('div', 'sm', SKINS[skinSel].name);
       SKIN_KEYS.forEach((k) => {
+        const sw = el('div', 'sw');
         const b = el('button', k === skinSel ? 'sel' : '');
         b.style.background = skinGradient(k);
         b.title = SKINS[k].name;
+        const lbl = el('span', 'lbl', SKINS[k].short);
         b.addEventListener('click', (e) => {
           e.stopPropagation();
           skinSel = k; if (!isEdit) newSkin = k;
@@ -1911,7 +2082,8 @@ function renderProfiles() {
           cols.querySelectorAll('button').forEach((x) => x.classList.remove('sel'));
           b.classList.add('sel');
         });
-        cols.appendChild(b);
+        sw.append(b, lbl);
+        cols.appendChild(sw);
       });
       const ok = () => {
         const name = inp.value.trim().slice(0, 14);
@@ -1957,7 +2129,7 @@ function renderProfiles() {
       const del = el('button', 'del', 'Borrar');
       del.addEventListener('click', (e) => { e.stopPropagation(); confirmDel = i; creating = -1; editing = -1; renderProfiles(); });
       links.append(edit, del);
-      card.append(av, el('div', 'nm', u.name), el('div', 'sm', summary(u)), links);
+      card.append(av, el('div', 'nm', u.name), el('div', 'hero', SKINS[SKINS[u.skin] ? u.skin : SKIN_KEYS[0]].short), el('div', 'sm', summary(u)), links);
       card.addEventListener('click', () => selectUser(i));
     }
     cardsEl.appendChild(card);
@@ -2023,4 +2195,4 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
 }
 
 // Útil para pruebas
-window.__game = { get car() { return car; }, get driving() { return driving; }, get carKills() { return carKills; }, spawnCar, boardCar, exitCar, carNear, actionPress, setMap, get mapOpen() { return mapOpen; }, get ifly() { return ifly; }, get ironEnergy() { return ironEnergy; }, get rope() { return rope; }, get ham() { return ham; }, get thorFlyT() { return thorFlyT; }, secondaryDown, secondaryUp, get kills() { return kills; }, get ship() { return ship; }, get flying() { return flying; }, get flyT() { return flyT; }, boardShip, shipNear, spawnShip, hitMonster, usePower, applySkin, saveEdits, edits, chunkMeshes, chunks, heightAt, SPAWN, get RD() { return RD; }, get shieldT() { return shieldT; }, get powerCd() { return powerCd; }, placeAtSpawn, unstick, damagePlayer, get hp() { return hp; }, get deadT() { return deadT; }, saveCurrent, get current() { return current; }, get users() { return users; }, switchUser, set, P, monsters, spawnMonster, get held() { return held; }, get hasPick() { return hasPick; }, items, get hasAxe() { return hasAxe; }, breakTime, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, setThird, setView, get viewMode() { return viewMode; }, keys, get target() { return target; }, enterFallback, breakBlock, placeBlock, get: get, inv, setSel: (i) => selectSlot(i) };
+window.__game = { get derpy() { return derpy; }, spawnDerpy, get knives() { return knives; }, get car() { return car; }, get driving() { return driving; }, get carKills() { return carKills; }, spawnCar, boardCar, exitCar, carNear, actionPress, setMap, get mapOpen() { return mapOpen; }, get ifly() { return ifly; }, get ironEnergy() { return ironEnergy; }, get rope() { return rope; }, get ham() { return ham; }, get thorFlyT() { return thorFlyT; }, secondaryDown, secondaryUp, get kills() { return kills; }, get ship() { return ship; }, get flying() { return flying; }, get flyT() { return flyT; }, boardShip, shipNear, spawnShip, hitMonster, usePower, applySkin, saveEdits, edits, chunkMeshes, chunks, heightAt, SPAWN, get RD() { return RD; }, get shieldT() { return shieldT; }, get powerCd() { return powerCd; }, placeAtSpawn, unstick, damagePlayer, get hp() { return hp; }, get deadT() { return deadT; }, saveCurrent, get current() { return current; }, get users() { return users; }, switchUser, set, P, monsters, spawnMonster, get held() { return held; }, get hasPick() { return hasPick; }, items, get hasAxe() { return hasAxe; }, breakTime, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, setThird, setView, get viewMode() { return viewMode; }, keys, get target() { return target; }, enterFallback, breakBlock, placeBlock, get: get, inv, setSel: (i) => selectSlot(i) };
