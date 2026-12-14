@@ -348,6 +348,7 @@ const POWERS = {
   capitan: { icon: '\uD83D\uDEE1\uFE0F', name: 'Escudo', cd: 8, desc: 'Sin da\u00F1o 4 s' },
   verde:   { icon: '\uD83D\uDCAA', name: 'Fuerza', passive: true, desc: 'Golpes de 2 corazones' },
   thor:    { icon: '\uD83D\uDD28', name: 'Martillo', cd: 4, desc: 'Lanzar: 2 corazones' },
+  ciclope: { icon: '\uD83D\uDC41\uFE0F', name: 'Rayo \u00F3ptico', cd: 2, desc: 'Rayo rojo que rebota: 3 corazones' },
   rumi:    { icon: '\uD83D\uDDE1\uFE0F', name: 'Espada', cd: 2, desc: 'Tajo: 2 corazones' },
   mira:    { icon: '\uD83C\uDF00', name: 'Giro', cd: 4, desc: 'Giro: 2 corazones' },
   zoey:    { icon: '\uD83D\uDD2A', name: 'Cuchillos', cd: 3, desc: '3 cuchillos' },
@@ -392,12 +393,15 @@ const SKINS = {
   capitan: { name: 'Azul y Rojo',    short: 'Capit\u00E1n Am\u00E9rica', head: 0xf0c39a, hair: 0x2b4f9c, eyes: 0x222222, torso: 0x2b4f9c, arm: 0x2b4f9c, glove: 0xc4282d, leg: 0x2b4f9c, boot: 0xc4282d, belt: true },
   spider:  { name: 'Trepamuros',     short: 'Spider-Man',      head: 0xc4282d, hair: 0xc4282d, eyes: 0xffffff, torso: 0xc4282d, arm: 0xc4282d, glove: 0xc4282d, leg: 0x2b4f9c, boot: 0xc4282d, web: true, bigEyes: true },
   thor:    { name: 'Dios del Trueno', short: 'Thor',           head: 0xf0c39a, hair: 0xe8c765, eyes: 0x222222, torso: 0x6b7684, arm: 0x6b7684, glove: 0x9aa3ad, leg: 0x2a2f38, boot: 0x5a4632, cape: true },
+  ciclope: { name: 'Azul y Amarillo', short: 'C\u00EDclope', head: 0xf0c39a, hair: 0x5a3a1e, eyes: 0x222222, torso: 0x2b5fcf, arm: 0x2b5fcf, glove: 0xe5b92e, leg: 0x2b5fcf, boot: 0xe5b92e, visor: 0xe0202a, belt2: 0xe5b92e },
   rumi:    { name: 'Cazadora Violeta', short: 'Rumi',          head: 0xf0c39a, hair: 0x7a3fd0, eyes: 0x222222, torso: 0x1b1c2b, arm: 0x1b1c2b, glove: 0x7a3fd0, leg: 0x1b1c2b, boot: 0x7a3fd0, hb: { s: 1, y: 1.15 }, weapon: 'rumi', hunter: true },
   mira:    { name: 'Cazadora Roja',  short: 'Mira',            head: 0xf0c39a, hair: 0x14121a, eyes: 0x222222, torso: 0x2a1520, arm: 0x2a1520, glove: 0xc4282d, leg: 0x14121a, boot: 0xc4282d, pony: true, weapon: 'mira', hunter: true },
   zoey:    { name: 'Cazadora Celeste', short: 'Zoey',          head: 0xf0c39a, hair: 0x2fb5d9, eyes: 0x222222, torso: 0x2a7fb0, arm: 0x2a7fb0, glove: 0xf2f2f2, leg: 0x20242f, boot: 0xf2f2f2, hb: { s: 0.4, y: 1.5 }, weapon: 'zoey', hunter: true },
 };
 const SKIN_KEYS = Object.keys(SKINS);
 const plate = part(0.4, 0.32, 0.02, 0xe5b92e, 0, 1.54, -0.2515);
+const visorM = part(0.54, 0.11, 0.03, 0xe0202a, 0, 1.59, -0.262);
+const belt2M = part(0.52, 0.09, 0.3, 0xe5b92e, 0, 0.66, 0);
 const cape = part(0.5, 0.95, 0.05, 0xc4282d, 0, 0.95, 0.17);
 const hairBack = part(0.54, 0.95, 0.1, 0x7a3fd0, 0, 1.15, 0.22);
 const pony = part(0.16, 0.55, 0.16, 0x14121a, 0, 1.62, 0.33);
@@ -428,6 +432,8 @@ function applySkin(key) {
   gloves.forEach((g) => g.material.color.setHex(k.glove));
   boots.forEach((g) => g.material.color.setHex(k.boot));
   plate.visible = !!k.plate; if (k.plate) plate.material.color.setHex(k.plate);
+  visorM.visible = !!k.visor; if (k.visor) visorM.material.color.setHex(k.visor);
+  belt2M.visible = !!k.belt2; if (k.belt2) belt2M.material.color.setHex(k.belt2);
   glow.visible = !!k.glow; if (k.glow) glow.material.color.setHex(k.glow);
   cape.visible = !!k.cape;
   hairBack.visible = !!k.hb; if (k.hb) { hairBack.material.color.setHex(k.hair); hairBack.scale.y = k.hb.s; hairBack.position.y = k.hb.y; }
@@ -858,6 +864,36 @@ function rayBox(o, d, mn, mx) {
 /* ---------- Usar el poder ---------- */
 const beamM = new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial({ color: 0x7fe9ff, transparent: true, opacity: 0.9, depthWrite: false }));
 beamM.visible = false; scene.add(beamM);
+const beam2M = new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial({ color: 0xff2a2a, transparent: true, opacity: 0.9, depthWrite: false }));
+beam2M.visible = false; scene.add(beam2M);
+function placeBeam(m, from, to, w) {
+  const len = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]) || 0.01;
+  m.position.set((from[0] + to[0]) / 2, (from[1] + to[1]) / 2, (from[2] + to[2]) / 2);
+  m.scale.set(w, w, len); m.lookAt(to[0], to[1], to[2]); m.visible = true;
+}
+// Rayo de C\u00EDclope: sale de los ojos, rebota una vez en un bloque y da\u00F1a a zombis y jugadores
+function opticBlast(eye, d) {
+  let o = [eye[0] + d[0] * 0.5, eye[1] - 0.05 + d[1] * 0.5, eye[2] + d[2] * 0.5], dir = d.slice(), left = 24;
+  beamM.material.color.setHex(0xff2a2a);
+  for (let seg = 0; seg < 2; seg++) {
+    const tb = raycast(o, dir, left), limit = tb ? tb.dist : left;
+    const hits = [];
+    for (const m of foes()) {
+      const t = rayBox(o, dir, [m.x - 0.55, m.y - 0.1, m.z - 0.55], [m.x + 0.55, m.y + MH + 0.1, m.z + 0.55]);
+      if (t !== null && t < limit) hits.push(m);
+    }
+    for (const m of hits) hitMonster(m, dir[0] * 1, dir[2] * 1, 3);
+    const end = [o[0] + dir[0] * limit, o[1] + dir[1] * limit, o[2] + dir[2] * limit];
+    placeBeam(seg ? beam2M : beamM, o, end, 0.2);
+    if (!tb || seg) break;
+    const n = [tb.prev[0] - tb.pos[0], tb.prev[1] - tb.pos[1], tb.prev[2] - tb.pos[2]];
+    const dn = dir[0] * n[0] + dir[1] * n[1] + dir[2] * n[2];
+    dir = [dir[0] - 2 * dn * n[0], dir[1] - 2 * dn * n[1], dir[2] - 2 * dn * n[2]];
+    o = [end[0] + n[0] * 0.05, end[1] + n[1] * 0.05, end[2] + n[2] * 0.05];
+    left = Math.max(2, left - limit);
+  }
+  beamT = 0.35;
+}
 const shieldM = new Mesh(new SphereGeometry(1, 16, 12), new MeshBasicMaterial({ color: 0x5aa0ff, transparent: true, opacity: 0.28, depthWrite: false }));
 shieldM.visible = false; scene.add(shieldM);
 function shootBeam(from, to, color, w) {
@@ -876,6 +912,11 @@ function usePower() {
   const eye = [P.x, P.y + EYE, P.z], d = lookDir();
   if (curSkin === 'rojo') {   // rayo sostenido: dura 10 s o hasta que vuelvas a tocar
     if (rayT > 0) { rayT = 0; powerCd = powerMax = pw.cd; } else { rayT = RAY_TIME; rayAcc = 0; }
+    return;
+  }
+  if (curSkin === 'ciclope') {
+    opticBlast(eye, d);
+    powerCd = powerMax = pw.cd; startSwing();
     return;
   }
   if (curSkin === 'spider') {
@@ -1989,7 +2030,7 @@ function frame(now) {
   powerFill.style.width = (POWERS[curSkin].passive ? 0 : rayT > 0 ? (1 - rayT / RAY_TIME) * 100 : (powerCd / powerMax) * 100) + '%';
   powerEl.classList.toggle('ready', !POWERS[curSkin].passive && powerCd <= 0);
   if (curSkin === 'rojo') powerEl.querySelector('.nm').textContent = rayT > 0 ? 'Apagar rayo' : 'Rayo';
-  if (beamT > 0) { beamT -= dt; if (beamT <= 0) beamM.visible = false; }
+  if (beamT > 0) { beamT -= dt; if (beamT <= 0) { beamM.visible = false; beam2M.visible = false; } }
   shieldM.visible = shieldT > 0 && third;
   if (shieldM.visible) { shieldM.position.set(P.x, P.y + 0.9, P.z); shieldM.scale.set(0.9, 1.25, 0.9); shieldM.material.opacity = 0.2 + 0.08 * Math.sin(now / 90); }
   shieldFx.style.opacity = shieldT > 0 && !third ? String(shieldT < 0.8 ? shieldT / 0.8 : 1) : '0';
@@ -2113,6 +2154,8 @@ function buildAvatar(key) {
   mk(0.22, 0.2, 0.24, k.glove, 0, -0.6, 0, false, armL); mk(0.22, 0.2, 0.24, k.glove, 0, -0.6, 0, false, armR);
   mk(0.26, 0.2, 0.3, k.boot, 0, -0.5, 0, false, legL); mk(0.26, 0.2, 0.3, k.boot, 0, -0.5, 0, false, legR);
   if (k.plate) mk(0.4, 0.32, 0.02, k.plate, 0, 1.54, -0.2515);
+  if (k.visor) mk(0.54, 0.11, 0.03, k.visor, 0, 1.59, -0.262);
+  if (k.belt2) mk(0.52, 0.09, 0.3, k.belt2, 0, 0.66, 0);
   if (k.glow) mk(0.16, 0.16, 0.02, k.glow, 0, 1.1, -0.145);
   if (k.cape) mk(0.5, 0.95, 0.05, 0xc4282d, 0, 0.95, 0.17);
   if (k.belt) { mk(0.52, 0.09, 0.3, 0xc4282d, 0, 0.66, 0); mk(0.52, 0.09, 0.3, 0xf2f2f2, 0, 0.76, 0); }
