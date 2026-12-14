@@ -2,6 +2,7 @@ import {
   Scene, PerspectiveCamera, WebGLRenderer, Color, Fog, BufferGeometry, BufferAttribute,
   Mesh, MeshBasicMaterial, SphereGeometry, LineSegments, LineBasicMaterial, EdgesGeometry, BoxGeometry, Group, Sprite, SpriteMaterial, CanvasTexture,
 } from 'three';
+import { Peer } from 'peerjs';
 
 /* ---------- Config ---------- */
 const CS = 16;            // tamaño de chunk
@@ -1876,6 +1877,7 @@ function frame(now) {
   updateShip(dt, now);
   updateHero(dt, now);
   updateHunter(dt, now);
+  updateMP(dt, now);
   updateCar(dt, now);
   if (mapOpen) drawMap();
   powerCd = Math.max(0, powerCd - dt);
@@ -1956,6 +1958,231 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 
+
+/* ---------- Multijugador (sala con código, PeerJS) ---------- */
+const MAX_PLAYERS = 4;
+const remotes = new Map();     // id -> jugador remoto
+const MP = { peer: null, role: 'none', code: '', conns: new Map(), status: '', myId: '', teleported: false, sendT: 0, bcastT: 0, timeout: 0 };
+const mpPanel = document.getElementById('mpPanel');
+const mpHud = document.getElementById('mpHud');
+function mpOpts() {
+  const m = /peerhost=([^:&]+):(\d+)/.exec(location.hash);
+  return m ? { host: m[1], port: +m[2], path: '/', secure: false } : {};
+}
+function newRoomCode() {
+  const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  let c = ''; for (let i = 0; i < 4; i++) c += A[Math.floor(Math.random() * A.length)];
+  return c;
+}
+function myNetState() {
+  const u = users[current];
+  return {
+    x: +P.x.toFixed(2), y: +P.y.toFixed(2), z: +P.z.toFixed(2),
+    yaw: +yaw.toFixed(3), pitch: +pitch.toFixed(3),
+    skin: curSkin, name: (u && u.name) || 'Jugador',
+    fl: (ifly || thorFlyT > 0 || flying) ? 1 : 0,
+  };
+}
+/* avatar de otro jugador: mismo modelo cuadrado con la armadura que eligió */
+function buildAvatar(key) {
+  const k = SKINS[key] || SKINS.rojo;
+  const g = new Group();
+  const mk = (w, h, d, c, x, y, z, top, par) => {
+    const geo = new BoxGeometry(w, h, d); if (top) geo.translate(0, -h / 2, 0);
+    const m = new Mesh(geo, new MeshBasicMaterial({ color: c })); m.position.set(x, y, z); (par || g).add(m); return m;
+  };
+  mk(0.5, 0.5, 0.5, k.head, 0, 1.55, 0);
+  mk(0.5, 0.14, 0.52, k.hair, 0, 1.78, 0);
+  const ey = k.bigEyes ? [1.7, 1.9] : [1, 1];
+  [-0.12, 0.12].forEach((x) => { const e = mk(0.08, 0.08, 0.02, k.eyes, x, 1.58, -0.255); e.scale.set(ey[0], ey[1], 1); });
+  mk(0.5, 0.7, 0.28, k.torso, 0, 0.95, 0);
+  const armL = mk(0.2, 0.7, 0.22, k.arm, -0.36, 1.3, 0, true);
+  const armR = mk(0.2, 0.7, 0.22, k.arm, 0.36, 1.3, 0, true);
+  const legL = mk(0.24, 0.6, 0.26, k.leg, -0.13, 0.6, 0, true);
+  const legR = mk(0.24, 0.6, 0.26, k.leg, 0.13, 0.6, 0, true);
+  mk(0.22, 0.2, 0.24, k.glove, 0, -0.6, 0, false, armL); mk(0.22, 0.2, 0.24, k.glove, 0, -0.6, 0, false, armR);
+  mk(0.26, 0.2, 0.3, k.boot, 0, -0.5, 0, false, legL); mk(0.26, 0.2, 0.3, k.boot, 0, -0.5, 0, false, legR);
+  if (k.plate) mk(0.4, 0.32, 0.02, k.plate, 0, 1.54, -0.2515);
+  if (k.glow) mk(0.16, 0.16, 0.02, k.glow, 0, 1.1, -0.145);
+  if (k.cape) mk(0.5, 0.95, 0.05, 0xc4282d, 0, 0.95, 0.17);
+  if (k.belt) { mk(0.52, 0.09, 0.3, 0xc4282d, 0, 0.66, 0); mk(0.52, 0.09, 0.3, 0xf2f2f2, 0, 0.76, 0); }
+  if (k.web) { mk(0.04, 0.5, 0.01, 0x2a0a0a, 0, 0.98, -0.145); mk(0.4, 0.04, 0.01, 0x2a0a0a, 0, 1.05, -0.145); }
+  if (k.hb) { const h = mk(0.54, 0.95, 0.1, k.hair, 0, k.hb.y, 0.22); h.scale.y = k.hb.s; }
+  if (k.pony) mk(0.16, 0.55, 0.16, k.hair, 0, 1.62, 0.33);
+  if (k.weapon) { const w = makeWeapon(k.weapon); w.scale.setScalar(0.9); w.position.set(0, -0.72, -0.12); w.rotation.x = -1.2; armR.add(w); }
+  return { g, armL, armR, legL, legR };
+}
+function makeTag(text) {
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64;
+  const c = cv.getContext('2d');
+  c.font = 'bold 30px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.lineWidth = 6; c.strokeStyle = 'rgba(0,0,0,.85)'; c.strokeText(text, 128, 32);
+  c.fillStyle = '#fff'; c.fillText(text, 128, 32);
+  const tex = new CanvasTexture(cv);
+  const sp = new Sprite(new SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+  sp.scale.set(2.8, 0.7, 1); sp.position.y = 2.5; sp.renderOrder = 10;
+  return sp;
+}
+function applyRemote(id, st) {
+  let r = remotes.get(id);
+  if (!r || r.skin !== st.skin || r.name !== st.name) {
+    const old = r;
+    if (old) { scene.remove(old.av.g); disposeObj(old.av.g); }
+    const av = buildAvatar(st.skin);
+    const tag = makeTag(st.name + ' · ' + ((SKINS[st.skin] && SKINS[st.skin].short) || ''));
+    av.g.add(tag);
+    scene.add(av.g);
+    r = { av, skin: st.skin, name: st.name, x: st.x, y: st.y, z: st.z, yaw: st.yaw, tx: st.x, ty: st.y, tz: st.z, tyaw: st.yaw, pitch: 0, fl: 0, walk: 0, seen: 0, speed: 0 };
+    if (old) { r.x = old.x; r.y = old.y; r.z = old.z; r.yaw = old.yaw; }
+    remotes.set(id, r);
+  }
+  r.tx = st.x; r.ty = st.y; r.tz = st.z; r.tyaw = st.yaw; r.pitch = st.pitch; r.fl = st.fl; r.seen = performance.now();
+}
+function dropRemote(id) {
+  const r = remotes.get(id); if (!r) return;
+  scene.remove(r.av.g); disposeObj(r.av.g); remotes.delete(id);
+}
+function mpCleanup() {
+  for (const c of MP.conns.values()) { try { c.close(); } catch (_) { /* nada */ } }
+  MP.conns.clear();
+  if (MP.peer) { try { MP.peer.destroy(); } catch (_) { /* nada */ } }
+  MP.peer = null; MP.role = 'none'; MP.code = ''; MP.teleported = false;
+  clearTimeout(MP.timeout);
+  for (const id of [...remotes.keys()]) dropRemote(id);
+}
+function mpSetStatus(t) { MP.status = t; mpRender(); }
+function mpHost(tries) {
+  mpCleanup();
+  MP.code = newRoomCode(); MP.role = 'connecting';
+  mpSetStatus('Creando sala…');
+  const peer = new Peer('craftmundo-' + MP.code, mpOpts());
+  MP.peer = peer;
+  peer.on('open', () => { if (MP.peer !== peer) return; MP.role = 'host'; MP.myId = 'host'; mpSetStatus('Sala lista. Pasa el código a tus amigos.'); });
+  peer.on('connection', (conn) => {
+    conn.on('open', () => {
+      if (MP.conns.size >= MAX_PLAYERS - 1) { conn.send({ t: 'full' }); setTimeout(() => conn.close(), 400); return; }
+      MP.conns.set(conn.peer, conn); mpRender();
+    });
+    conn.on('data', (d) => { if (d && d.t === 's' && d.s) applyRemote(conn.peer, d.s); });
+    conn.on('close', () => { MP.conns.delete(conn.peer); dropRemote(conn.peer); mpRender(); });
+    conn.on('error', () => { MP.conns.delete(conn.peer); dropRemote(conn.peer); mpRender(); });
+  });
+  peer.on('error', (e) => {
+    if (MP.peer !== peer) return;
+    if (e.type === 'unavailable-id' && (tries || 0) < 5) { mpHost((tries || 0) + 1); return; }
+    mpCleanup(); mpSetStatus('No se pudo crear la sala (' + (e.type || 'error') + '). Revisa tu conexión.');
+  });
+  peer.on('disconnected', () => { /* las conexiones ya abiertas siguen funcionando */ });
+}
+function mpJoin(code) {
+  code = (code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (code.length !== 4) { mpSetStatus('Escribe el código de 4 letras'); return; }
+  mpCleanup();
+  MP.code = code; MP.role = 'connecting';
+  mpSetStatus('Conectando a la sala ' + code + '…');
+  const peer = new Peer(undefined, mpOpts());
+  MP.peer = peer;
+  peer.on('open', (id) => {
+    if (MP.peer !== peer) return;
+    MP.myId = id;
+    const conn = peer.connect('craftmundo-' + code, { reliable: true });
+    MP.timeout = setTimeout(() => { if (MP.role === 'connecting') { mpCleanup(); mpSetStatus('No se pudo conectar. Revisa el código y que estén con internet.'); } }, 14000);
+    conn.on('open', () => {
+      clearTimeout(MP.timeout);
+      MP.role = 'guest'; MP.conns.set('host', conn);
+      mpSetStatus('Conectado a la sala ' + code);
+    });
+    conn.on('data', (d) => {
+      if (!d) return;
+      if (d.t === 'full') { mpCleanup(); mpSetStatus('La sala está llena (máximo ' + MAX_PLAYERS + ').'); return; }
+      if (d.t === 'w') {
+        const seen = new Set();
+        for (const q of d.p) {
+          if (q.id === MP.myId) continue;
+          seen.add(q.id); applyRemote(q.id, q);
+          if (q.id === 'host' && !MP.teleported) { MP.teleported = true; P.x = q.x + 1.5; P.y = q.y + 0.3; P.z = q.z; P.vx = P.vy = P.vz = 0; worldPending = true; }
+        }
+        for (const id of [...remotes.keys()]) if (!seen.has(id)) dropRemote(id);
+      }
+    });
+    conn.on('close', () => { if (MP.role === 'guest') { mpCleanup(); mpSetStatus('La sala se cerró.'); } });
+    conn.on('error', () => { if (MP.role === 'guest') { mpCleanup(); mpSetStatus('Se perdió la conexión.'); } });
+  });
+  peer.on('error', (e) => {
+    if (MP.peer !== peer) return;
+    mpCleanup();
+    mpSetStatus(e.type === 'peer-unavailable' ? 'No existe la sala ' + code + '. Revisa el código.' : 'No se pudo conectar (' + (e.type || 'error') + ').');
+  });
+}
+function mpLeave() { mpCleanup(); mpSetStatus('Saliste de la sala.'); }
+function mpRender() {
+  const body = document.getElementById('mpBody');
+  if (!body) return;
+  const inRoom = MP.role === 'host' || MP.role === 'guest';
+  const n = 1 + remotes.size;
+  body.innerHTML = '';
+  const add = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; body.appendChild(e); return e; };
+  if (inRoom) {
+    add('div', 'mpcode', MP.code);
+    add('div', 'mpst', (MP.role === 'host' ? 'Eres el anfitrión' : 'Conectado') + ' · ' + n + '/' + MAX_PLAYERS + ' jugadores');
+    if (MP.role === 'host') add('div', 'mpst', 'Tus amigos tocan “Unirse” y escriben este código.');
+    const b = add('button', 'gray', 'Salir de la sala'); b.addEventListener('click', mpLeave);
+  } else {
+    if (MP.status) add('div', 'mpst', MP.status);
+    const b1 = add('button', '', 'Crear sala'); b1.addEventListener('click', () => mpHost(0));
+    add('div', 'mpor', '— o —');
+    const inp = add('input'); inp.id = 'mpCode'; inp.maxLength = 4; inp.placeholder = 'Código (4 letras)'; inp.autocapitalize = 'characters'; inp.autocomplete = 'off';
+    const b2 = add('button', '', 'Unirse'); b2.addEventListener('click', () => mpJoin(inp.value));
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') mpJoin(inp.value); });
+    if (MP.role === 'connecting') { b1.disabled = true; b2.disabled = true; }
+  }
+  mpHud.style.display = inRoom ? 'block' : 'none';
+  mpHud.textContent = '👥 Sala ' + MP.code + ' · ' + n + '/' + MAX_PLAYERS;
+}
+function updateMP(dt, now) {
+  // enviar mi estado ~10 veces por segundo
+  if (MP.role === 'guest' || MP.role === 'host') {
+    MP.sendT -= dt;
+    if (MP.sendT <= 0) {
+      MP.sendT = 0.1;
+      if (MP.role === 'guest') {
+        const c = MP.conns.get('host');
+        if (c && c.open) c.send({ t: 's', s: myNetState() });
+      } else {
+        // el anfitrión reparte a cada invitado el estado de todos los demás
+        const all = [{ id: 'host', ...myNetState() }];
+        for (const [id, r] of remotes) all.push({ id, x: r.tx, y: r.ty, z: r.tz, yaw: r.tyaw, pitch: r.pitch, skin: r.skin, name: r.name, fl: r.fl });
+        for (const [id, c] of MP.conns) if (c.open) c.send({ t: 'w', p: all.filter((q) => q.id !== id) });
+      }
+    }
+    if (mpHud.textContent.indexOf(String(1 + remotes.size) + '/') < 0) mpRender();
+  }
+  // mover y animar los avatares remotos
+  for (const [id, r] of remotes) {
+    if (MP.role === 'host' && now - r.seen > 8000) { dropRemote(id); MP.conns.delete(id); mpRender(); continue; }
+    const k = Math.min(1, dt * 12);
+    const ox = r.x, oz = r.z;
+    r.x += (r.tx - r.x) * k; r.y += (r.ty - r.y) * k; r.z += (r.tz - r.z) * k;
+    let dyaw = r.tyaw - r.yaw; dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
+    r.yaw += dyaw * k;
+    const sp = Math.hypot(r.x - ox, r.z - oz) / Math.max(dt, 0.001);
+    r.speed += (sp - r.speed) * Math.min(1, dt * 8);
+    r.walk += dt * Math.min(r.speed, 8) * 2.2;
+    const a = r.av;
+    a.g.position.set(r.x, r.y, r.z);
+    a.g.rotation.set(0, r.yaw, 0, 'YXZ');
+    if (r.fl) {
+      a.g.rotation.x = -1.1;
+      a.armL.rotation.x = a.armR.rotation.x = -2.9; a.legL.rotation.x = a.legR.rotation.x = 0;
+    } else {
+      const sw = r.speed > 0.5 ? Math.sin(r.walk) * 0.8 : 0;
+      a.legL.rotation.x = sw; a.legR.rotation.x = -sw; a.armL.rotation.x = -sw; a.armR.rotation.x = sw;
+    }
+  }
+}
+document.getElementById('mpBtn').addEventListener('click', (e) => { e.stopPropagation(); mpPanel.style.display = 'flex'; mpRender(); });
+document.getElementById('mpClose').addEventListener('click', () => { mpPanel.style.display = 'none'; });
+mpRender();
 
 /* ---------- Usuarios (se guardan en este dispositivo) ---------- */
 const LS_KEY = 'craftmundo.users.v1';
@@ -2195,4 +2422,4 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
 }
 
 // Útil para pruebas
-window.__game = { get derpy() { return derpy; }, spawnDerpy, get knives() { return knives; }, get car() { return car; }, get driving() { return driving; }, get carKills() { return carKills; }, spawnCar, boardCar, exitCar, carNear, actionPress, setMap, get mapOpen() { return mapOpen; }, get ifly() { return ifly; }, get ironEnergy() { return ironEnergy; }, get rope() { return rope; }, get ham() { return ham; }, get thorFlyT() { return thorFlyT; }, secondaryDown, secondaryUp, get kills() { return kills; }, get ship() { return ship; }, get flying() { return flying; }, get flyT() { return flyT; }, boardShip, shipNear, spawnShip, hitMonster, usePower, applySkin, saveEdits, edits, chunkMeshes, chunks, heightAt, SPAWN, get RD() { return RD; }, get shieldT() { return shieldT; }, get powerCd() { return powerCd; }, placeAtSpawn, unstick, damagePlayer, get hp() { return hp; }, get deadT() { return deadT; }, saveCurrent, get current() { return current; }, get users() { return users; }, switchUser, set, P, monsters, spawnMonster, get held() { return held; }, get hasPick() { return hasPick; }, items, get hasAxe() { return hasAxe; }, breakTime, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, setThird, setView, get viewMode() { return viewMode; }, keys, get target() { return target; }, enterFallback, breakBlock, placeBlock, get: get, inv, setSel: (i) => selectSlot(i) };
+window.__game = { MP, remotes, mpHost, mpJoin, mpLeave, get derpy() { return derpy; }, spawnDerpy, get knives() { return knives; }, get car() { return car; }, get driving() { return driving; }, get carKills() { return carKills; }, spawnCar, boardCar, exitCar, carNear, actionPress, setMap, get mapOpen() { return mapOpen; }, get ifly() { return ifly; }, get ironEnergy() { return ironEnergy; }, get rope() { return rope; }, get ham() { return ham; }, get thorFlyT() { return thorFlyT; }, secondaryDown, secondaryUp, get kills() { return kills; }, get ship() { return ship; }, get flying() { return flying; }, get flyT() { return flyT; }, boardShip, shipNear, spawnShip, hitMonster, usePower, applySkin, saveEdits, edits, chunkMeshes, chunks, heightAt, SPAWN, get RD() { return RD; }, get shieldT() { return shieldT; }, get powerCd() { return powerCd; }, placeAtSpawn, unstick, damagePlayer, get hp() { return hp; }, get deadT() { return deadT; }, saveCurrent, get current() { return current; }, get users() { return users; }, switchUser, set, P, monsters, spawnMonster, get held() { return held; }, get hasPick() { return hasPick; }, items, get hasAxe() { return hasAxe; }, breakTime, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, setThird, setView, get viewMode() { return viewMode; }, keys, get target() { return target; }, enterFallback, breakBlock, placeBlock, get: get, inv, setSel: (i) => selectSlot(i) };

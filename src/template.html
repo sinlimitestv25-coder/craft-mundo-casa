@@ -144,6 +144,19 @@
   #map button.gray{background:#555}
   #mapinfo{margin-top:6px;font-size:12px;opacity:.85}
   #map .lg{font-size:11px;opacity:.8;margin-top:4px}
+  #mpHud{display:none;position:fixed;top:62px;left:12px;color:#7fe9ff;font-size:13px;font-weight:700;text-shadow:0 1px 3px #000;pointer-events:none;z-index:4}
+  body.touch #mpHud{top:110px}
+  #mpBtn{margin-top:12px;background:rgba(127,233,255,.2);color:#fff;border:1px solid rgba(127,233,255,.7);border-radius:8px;padding:8px 16px;font-size:14px;cursor:pointer}
+  #mpPanel{display:none;position:fixed;inset:0;z-index:25;background:rgba(10,20,40,.7);align-items:center;justify-content:center;overflow:auto}
+  #mpPanel .box{width:min(340px,92vw);margin:auto;padding:18px 20px;background:rgba(20,28,40,.97);border:2px solid rgba(255,255,255,.3);border-radius:12px;color:#fff;text-align:center}
+  #mpPanel h2{margin:0 0 10px;font-size:20px}
+  #mpPanel button{display:block;width:100%;margin-top:8px;background:#3fa34d;color:#fff;border:0;border-radius:8px;padding:10px;font-size:16px;font-weight:700;cursor:pointer}
+  #mpPanel button.gray{background:#555}
+  #mpPanel button:disabled{background:#444;color:#999}
+  #mpPanel input{width:100%;box-sizing:border-box;padding:10px;border-radius:8px;border:2px solid transparent;font-size:20px;text-align:center;letter-spacing:6px;text-transform:uppercase;margin-top:4px}
+  .mpcode{font-size:46px;font-weight:800;letter-spacing:10px;color:#ffd666;margin:6px 0}
+  .mpst{font-size:13px;opacity:.9;margin:6px 0}
+  .mpor{font-size:12px;opacity:.6;margin:10px 0 2px}
   #shieldfx{position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 0 90px 28px rgba(90,160,255,.75);border:3px solid rgba(160,205,255,.8);opacity:0;z-index:2;box-sizing:border-box}
   #bBoard{display:none;position:fixed;left:50%;bottom:130px;transform:translateX(-50%);z-index:4;background:#3fa34d;color:#fff;border:2px solid #fff;border-radius:12px;padding:12px 22px;font-size:18px;font-weight:700;cursor:pointer;box-shadow:0 0 16px rgba(127,233,255,.9)}
   body.touch #bBoard{bottom:24px}
@@ -187,6 +200,8 @@
 <div id="hud"><span id="mode"></span> · <span id="fps"></span> · Nave <span id="kills">0</span>/3 · Auto <span id="ckills">0</span>/4</div>
 <div id="items"></div>
 <div id="map"><div class="box"><h2>🗺️ Mapa</h2><canvas id="mapc"></canvas><div id="mapinfo"></div><div class="lg">Flecha roja: tú · Amarillo: inicio · Celeste: nave · Naranja: auto · Verde: zombis</div><div class="row"><button id="mapin" class="gray">➕ Acercar</button><button id="mapout" class="gray">➖ Alejar</button><button id="mapclose">Cerrar</button></div></div></div>
+<div id="mpHud"></div>
+<div id="mpPanel"><div class="box"><h2>👥 Multijugador</h2><div id="mpBody"></div><button class="gray" id="mpClose">Cerrar</button></div></div>
 <div id="craft"><div class="box"><h2>Construir</h2><p>Tecla C para cerrar. Madera: rompe árboles. Piedra: rompe rocas.</p><div id="craftlist"></div><button id="craftclose">Cerrar</button></div></div>
 <div id="touch"><div id="lookpad"></div>
 <div id="dpad"><button class="up" data-k="KeyW">▲</button><button class="lf" data-k="KeyA">◀</button><button class="rt" data-k="KeyD">▶</button><button class="dn" data-k="KeyS">▼</button></div>
@@ -222,7 +237,7 @@
     <tr><td>F</td><td>Modo vuelo (Shift baja)</td></tr>
     <tr><td>Esc</td><td>Pausar</td></tr>
   </table>
-  <div class="go">Clic para jugar</div><br><button id="switchUser">Cambiar de usuario</button> <button id="goSpawn">Volver al inicio</button>
+  <div class="go">Clic para jugar</div><br><button id="switchUser">Cambiar de usuario</button> <button id="goSpawn">Volver al inicio</button> <button id="mpBtn">👥 Multijugador</button>
 </div></div>
 <script>/*BUNDLE*/</script>
 </body>

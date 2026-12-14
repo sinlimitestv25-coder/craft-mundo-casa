@@ -1,14 +1,17 @@
 {
-  "name": "voxel-mundo",
-  "version": "0.1.0",
-  "private": true,
+  "name": "voxel",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
   "scripts": {
-    "build:game": "node build.js"
+    "test": "echo \"Error: no test specified\" && exit 1"
   },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
   "dependencies": {
+    "esbuild": "^0.28.2",
+    "peerjs": "^1.5.5",
     "three": "^0.187.0"
-  },
-  "devDependencies": {
-    "esbuild": "^0.28.2"
   }
 }
