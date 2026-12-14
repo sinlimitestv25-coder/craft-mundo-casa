@@ -597,6 +597,46 @@ const monsters = [];
 const MW = 0.35, MH = 1.7, MAX_MONSTERS = 4, HIT_REACH = 3.6;
 let spawnT = 0, attackCd = 0, clickPending = false;
 
+/* ---------- Día y noche ---------- */
+const DAY_LEN = 240, NIGHT_LEN = 120, CYCLE = DAY_LEN + NIGHT_LEN;
+let dayT = 0; // segundos dentro del ciclo; 0..DAY_LEN = día, luego noche
+let wasNight = false;
+const dnEl = document.getElementById('daynight');
+const dnIc = document.getElementById('dnIc');
+const SKY_DAY = new Color(0x9ccfff), SKY_NIGHT = new Color(0x070b1f), SKY_TMP = new Color();
+const isNight = () => dayT >= DAY_LEN;
+// brillo del mundo: 1 de día, ~0.3 de noche, con transición suave de 12 s
+function daylight() {
+  const T = 12;
+  if (dayT < DAY_LEN - T) return dayT < T ? 0.3 + 0.7 * (dayT / T) : 1;
+  if (dayT < DAY_LEN) return 1 - 0.7 * ((dayT - (DAY_LEN - T)) / T);
+  return 0.3;
+}
+function updateDay(dt) {
+  dayT = (dayT + dt) % CYCLE;
+  const night = isNight();
+  if (night !== wasNight) {
+    wasNight = night;
+    if (night) flash('🌙 Llegó la noche… cuidado con los zombis');
+    else {
+      flash('☀️ Amanece: los zombis se prenden fuego');
+      for (const m of monsters) if (!m.burn) m.burn = 0.5 + Math.random() * 5;
+    }
+  }
+  const k = daylight();
+  SKY_TMP.copy(SKY_NIGHT).lerp(SKY_DAY, (k - 0.3) / 0.7);
+  scene.background.copy(SKY_TMP); scene.fog.color.copy(SKY_TMP);
+  const sh = 0.35 + 0.65 * k;
+  mat.color.setRGB(0.55 + 0.45 * k, 0.6 + 0.4 * k, 0.8 + 0.2 * k).multiplyScalar(sh / (0.35 + 0.65));
+  // tarjeta: el sector pintado se va despintando como la aguja de un reloj
+  const len = night ? NIGHT_LEN : DAY_LEN, t = night ? dayT - DAY_LEN : dayT;
+  const left = Math.max(0, 1 - t / len) * 100;
+  const col = night ? '#8fb4ff' : '#ffd23f';
+  dnEl.style.background = 'conic-gradient(' + col + ' 0 ' + left + '%, rgba(0,0,0,.45) ' + left + '% 100%)';
+  const ic = night ? '🌙' : '☀️';
+  if (dnIc.textContent !== ic) dnIc.textContent = ic;
+}
+
 /* ---------- Vida del jugador ---------- */
 const MAX_HP = 10;
 let hp = MAX_HP, regenT = 0, hurtT = 0, invuln = 0, deadT = 0;
@@ -702,10 +742,17 @@ function hitMonster(m, dx, dz, dmg) {
   }
 }
 function updateMonsters(dt) {
-  if (monsters.length < MAX_MONSTERS) { spawnT -= dt; if (spawnT <= 0) { spawnMonster(); spawnT = 1.5; } }
+  if (isNight() && monsters.length < MAX_MONSTERS) { spawnT -= dt; if (spawnT <= 0) { spawnMonster(); spawnT = 1.5; } }
   for (const m of monsters.slice()) {
     const dx = P.x - m.x, dz = P.z - m.z, dist = Math.hypot(dx, dz);
     if (dist > 60) { removeMonster(m); continue; }
+    if (m.burn !== undefined) {
+      m.burn -= dt;
+      if (m.burn <= 0) { m.burnT = (m.burnT || 0) + dt; }
+      if (m.burn <= 0 && m.burnT > 1.4) { removeMonster(m); continue; }
+      const on = Math.sin(performance.now() / 70) > 0;
+      m.parts.forEach((p) => p.material.color.setHex(m.burn <= 0 ? (on ? 0xff7a1a : 0x2a1a10) : p.userData.c));
+    }
     let mx = 0, mz = 0;
     if (dist < 28 && dist > 1.0) { mx = dx / dist; mz = dz / dist; }
     if (m.frozen > 0) { m.frozen -= dt; mx = mz = 0; m.kx = m.kz = 0; }
@@ -1873,6 +1920,7 @@ function frame(now) {
   if (target) hl.position.set(target.pos[0] + 0.5, target.pos[1] + 0.5, target.pos[2] + 0.5);
 
   // Monstruos: apuntar y pegar (con cualquier herramienta o la mano)
+  updateDay(dt);
   updateMonsters(dt);
   updateShip(dt, now);
   updateHero(dt, now);
@@ -2422,4 +2470,4 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
 }
 
 // Útil para pruebas
-window.__game = { MP, remotes, mpHost, mpJoin, mpLeave, get derpy() { return derpy; }, spawnDerpy, get knives() { return knives; }, get car() { return car; }, get driving() { return driving; }, get carKills() { return carKills; }, spawnCar, boardCar, exitCar, carNear, actionPress, setMap, get mapOpen() { return mapOpen; }, get ifly() { return ifly; }, get ironEnergy() { return ironEnergy; }, get rope() { return rope; }, get ham() { return ham; }, get thorFlyT() { return thorFlyT; }, secondaryDown, secondaryUp, get kills() { return kills; }, get ship() { return ship; }, get flying() { return flying; }, get flyT() { return flyT; }, boardShip, shipNear, spawnShip, hitMonster, usePower, applySkin, saveEdits, edits, chunkMeshes, chunks, heightAt, SPAWN, get RD() { return RD; }, get shieldT() { return shieldT; }, get powerCd() { return powerCd; }, placeAtSpawn, unstick, damagePlayer, get hp() { return hp; }, get deadT() { return deadT; }, saveCurrent, get current() { return current; }, get users() { return users; }, switchUser, set, P, monsters, spawnMonster, get held() { return held; }, get hasPick() { return hasPick; }, items, get hasAxe() { return hasAxe; }, breakTime, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, setThird, setView, get viewMode() { return viewMode; }, keys, get target() { return target; }, enterFallback, breakBlock, placeBlock, get: get, inv, setSel: (i) => selectSlot(i) };
+window.__game = { get dayT() { return dayT; }, set dayT(v) { dayT = v; }, isNight, DAY_LEN, NIGHT_LEN, MP, remotes, mpHost, mpJoin, mpLeave, get derpy() { return derpy; }, spawnDerpy, get knives() { return knives; }, get car() { return car; }, get driving() { return driving; }, get carKills() { return carKills; }, spawnCar, boardCar, exitCar, carNear, actionPress, setMap, get mapOpen() { return mapOpen; }, get ifly() { return ifly; }, get ironEnergy() { return ironEnergy; }, get rope() { return rope; }, get ham() { return ham; }, get thorFlyT() { return thorFlyT; }, secondaryDown, secondaryUp, get kills() { return kills; }, get ship() { return ship; }, get flying() { return flying; }, get flyT() { return flyT; }, boardShip, shipNear, spawnShip, hitMonster, usePower, applySkin, saveEdits, edits, chunkMeshes, chunks, heightAt, SPAWN, get RD() { return RD; }, get shieldT() { return shieldT; }, get powerCd() { return powerCd; }, placeAtSpawn, unstick, damagePlayer, get hp() { return hp; }, get deadT() { return deadT; }, saveCurrent, get current() { return current; }, get users() { return users; }, switchUser, set, P, monsters, spawnMonster, get held() { return held; }, get hasPick() { return hasPick; }, items, get hasAxe() { return hasAxe; }, breakTime, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, setThird, setView, get viewMode() { return viewMode; }, keys, get target() { return target; }, enterFallback, breakBlock, placeBlock, get: get, inv, setSel: (i) => selectSlot(i) };

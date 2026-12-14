@@ -29,6 +29,11 @@
   .slot .cnt{position:absolute;right:3px;bottom:1px;font-size:12px;color:#fff;text-shadow:0 1px 2px #000,0 0 3px #000}
   #mine{display:none;position:fixed;left:50%;top:calc(50% + 26px);width:80px;height:7px;transform:translateX(-50%);background:rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.7);border-radius:4px;overflow:hidden;pointer-events:none}
   #mine i{display:block;height:100%;background:#ffd666}
+  #daynight{position:fixed;top:10px;right:12px;width:46px;height:46px;border-radius:50%;border:3px solid rgba(255,255,255,.7);box-sizing:border-box;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:4;box-shadow:0 2px 6px rgba(0,0,0,.4)}
+  #daynight b{font-size:22px;line-height:1;background:rgba(0,0,0,.35);border-radius:50%;width:28px;height:28px;display:flex;align-items:center;justify-content:center;font-weight:400}
+  body.touch #daynight{right:auto;left:calc(10px + env(safe-area-inset-left));top:8px;width:36px;height:36px;border-width:2px}
+  body.touch #daynight b{font-size:16px;width:22px;height:22px}
+  body.touch #bFull{left:calc(54px + env(safe-area-inset-left))}
   #items{position:fixed;top:34px;left:12px;color:#fff;font-size:13px;text-shadow:0 1px 3px #000;pointer-events:none}
   #craft{display:none;position:fixed;inset:0;align-items:center;justify-content:center;background:rgba(10,20,40,.55);z-index:5}
   #craft .box{width:340px;padding:20px 22px;background:rgba(20,28,40,.95);border:2px solid rgba(255,255,255,.25);border-radius:12px;color:#fff}
@@ -95,6 +100,12 @@
   .ucard .edit{font-size:11px;background:none;border:0;color:#a8d4ff;text-decoration:underline;cursor:pointer}
   .ucard .del{font-size:11px;background:none;border:0;color:#ffb3b3;text-decoration:underline;cursor:pointer}
   #pnote{margin-top:14px;font-size:12px;opacity:.75}
+  #bMap b,#bView b,#bMenu b{font-weight:400}
+  body.touch #bMap .t,body.touch #bView .t,body.touch #bMenu .t{display:none}
+  body.touch #bMenu,body.touch #bView,body.touch #bMap{padding:4px 8px;font-size:16px;border-width:1px;border-radius:7px;line-height:1.2}
+  body.touch #bMenu{right:calc(8px + env(safe-area-inset-right))}
+  body.touch #bView{right:calc(54px + env(safe-area-inset-right))}
+  body.touch #bMap{right:calc(100px + env(safe-area-inset-right))}
   #bFull{display:none;position:fixed;top:8px;left:calc(10px + env(safe-area-inset-left));z-index:6;background:rgba(0,0,0,.45);color:#fff;border:2px solid rgba(255,255,255,.5);border-radius:8px;padding:8px 12px;font-size:16px;cursor:pointer}
   #installBtn{display:none;margin-top:12px;background:#3fa34d;color:#fff;border:0;border-radius:8px;padding:10px 18px;font-size:15px;font-weight:700;cursor:pointer}
   #iostip{display:none;margin-top:10px;font-size:12px;opacity:.85;max-width:340px;margin-left:auto;margin-right:auto}
@@ -198,6 +209,7 @@
 <div id="bname"></div>
 <div id="hotbar"></div>
 <div id="hud"><span id="mode"></span> · <span id="fps"></span> · Nave <span id="kills">0</span>/3 · Auto <span id="ckills">0</span>/4</div>
+<div id="daynight"><b id="dnIc">☀️</b></div>
 <div id="items"></div>
 <div id="map"><div class="box"><h2>🗺️ Mapa</h2><canvas id="mapc"></canvas><div id="mapinfo"></div><div class="lg">Flecha roja: tú · Amarillo: inicio · Celeste: nave · Naranja: auto · Verde: zombis</div><div class="row"><button id="mapin" class="gray">➕ Acercar</button><button id="mapout" class="gray">➖ Alejar</button><button id="mapclose">Cerrar</button></div></div></div>
 <div id="mpHud"></div>
@@ -206,9 +218,9 @@
 <div id="touch"><div id="lookpad"></div>
 <div id="dpad"><button class="up" data-k="KeyW">▲</button><button class="lf" data-k="KeyA">◀</button><button class="rt" data-k="KeyD">▶</button><button class="dn" data-k="KeyS">▼</button></div>
 <div id="actions"><button id="bJump">Saltar</button><button id="bPlace">Colocar</button><button id="bBreak">Romper</button></div></div>
-<button id="bMap">🗺️ Mapa</button>
-<button id="bView">👁 Vista</button>
-<button id="bMenu">☰ Menú</button>
+<button id="bMap"><b>🗺️</b><span class="t"> Mapa</span></button>
+<button id="bView"><b>👁</b><span class="t"> Vista</span></button>
+<button id="bMenu"><b>☰</b><span class="t"> Menú</span></button>
 <div id="profiles"><div class="pbox"><h1>Voxel Mundo</h1><p>¿Quién juega?</p><div id="cards"></div><div id="pnote"></div><button id="installBtn">Instalar como app</button><div id="iostip">En iPhone: toca Compartir y luego “Añadir a pantalla de inicio” para abrirlo en pantalla completa.</div></div></div>
 <button id="bFull" title="Pantalla completa">⛶</button>
 <div id="rotate"><div class="ph">📱</div><p>Gira el teléfono para jugar mejor en horizontal</p></div>
