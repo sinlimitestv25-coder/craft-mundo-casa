@@ -238,6 +238,12 @@
   #map button.gray{background:#555}
   #mapinfo{margin-top:6px;font-size:12px;opacity:.85}
   #map .lg{font-size:11px;opacity:.8;margin-top:4px}
+  #voiceHud{display:none;position:fixed;top:82px;left:12px;color:#9fe3a0;font-size:14px;font-weight:700;text-shadow:0 1px 3px #000;pointer-events:none;z-index:4}
+  body.touch #voiceHud{top:130px}
+  body.tv #voiceHud{top:90px;font-size:20px}
+  #bMic{display:none;position:fixed;left:12px;bottom:170px;z-index:5;width:56px;height:56px;border-radius:50%;border:2px solid rgba(255,255,255,.6);background:rgba(0,0,0,.5);font-size:26px;cursor:pointer;touch-action:none;-webkit-tap-highlight-color:transparent;user-select:none}
+  #bMic.on{background:#3fa34d;border-color:#fff;box-shadow:0 0 18px #3fa34d}
+  body.touch #bMic{left:calc(18px + env(safe-area-inset-left));bottom:calc(250px + env(safe-area-inset-bottom));width:48px;height:48px;font-size:22px}
   #mpHud{display:none;position:fixed;top:62px;left:12px;color:#7fe9ff;font-size:13px;font-weight:700;text-shadow:0 1px 3px #000;pointer-events:none;z-index:4}
   body.touch #mpHud{top:110px}
   #mpBtn{margin-top:12px;background:rgba(127,233,255,.2);color:#fff;border:1px solid rgba(127,233,255,.7);border-radius:8px;padding:8px 16px;font-size:14px;cursor:pointer}
@@ -299,6 +305,8 @@
 <div id="items"></div>
 <div id="map"><div class="box"><h2>🗺️ Mapa</h2><canvas id="mapc"></canvas><div id="mapinfo"></div><div class="lg">Flecha roja: tú · Amarillo: inicio · Celeste: nave · Naranja: auto · Verde: zombis</div><div class="row"><button id="mapin" class="gray">➕ Acercar</button><button id="mapout" class="gray">➖ Alejar</button><button id="mapclose">Cerrar</button></div></div></div>
 <div id="mpHud"></div>
+<div id="voiceHud"></div>
+<button id="bMic" title="Mantén para hablar (tecla T)">🎤</button>
 <div id="mpPanel"><div class="box"><h2>👥 Multijugador</h2><div id="mpBody"></div><button class="gray" id="mpClose">Cerrar</button></div></div>
 <div id="pack"><div class="box"><h2>🎒 Mochila</h2>
 <div id="ptabs"><button data-t="inv">Inventario</button><button data-t="craft">Construir</button><button data-t="food">Comida</button></div>

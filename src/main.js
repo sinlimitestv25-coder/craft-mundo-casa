@@ -2620,6 +2620,7 @@ function oskClose() {
 function updatePad(dt) {
   const g = getPad();
   updatePadStat(g);
+  if (g) voiceHold('pad', !!(g.buttons[17] && g.buttons[17].pressed));
   if (!g) { if (TV.on) padReleaseAll(); return; }
   if (!TV.on) setTv(true);
   const b = (i) => !!(g.buttons[i] && g.buttons[i].pressed);
@@ -3116,7 +3117,7 @@ function mpHost(tries) {
   mpSetStatus('Creando sala…');
   const peer = new Peer('craftmundo-' + MP.code, mpOpts());
   MP.peer = peer;
-  peer.on('open', () => { if (MP.peer !== peer) return; MP.role = 'host'; MP.myId = 'host'; mpSetStatus('Sala lista. Pasa el código a tus amigos.'); });
+  peer.on('open', () => { if (MP.peer !== peer) return; MP.role = 'host'; MP.myId = 'host'; mpSetStatus('Sala lista. Pasa el código a tus amigos.'); voiceStart(); });
   peer.on('connection', (conn) => {
     conn.on('open', () => {
       if (MP.conns.size >= MAX_PLAYERS - 1) { conn.send({ t: 'full' }); setTimeout(() => conn.close(), 400); return; }
@@ -3154,6 +3155,7 @@ function mpJoin(code) {
       for (const m of monsters.slice()) removeMonster(m);
       mpWorldReset();
       mpSetStatus('Conectado a la sala ' + code);
+      voiceStart();
     });
     conn.on('data', (d) => {
       if (!d) return;
@@ -3204,9 +3206,130 @@ function mpRender() {
     if (MP.role === 'connecting') { b1.disabled = true; b2.disabled = true; }
   }
   mpHud.style.display = inRoom ? 'block' : 'none';
+  bMic.style.display = inRoom && !TV.on ? 'block' : 'none';
   mpHud.textContent = '👥 Sala ' + MP.code + ' · ' + n + '/' + MAX_PLAYERS;
 }
+/* ---------- Voz: mantener para hablar (WebRTC con PeerJS) ---------- */
+const V = { stream: null, track: null, ctx: null, ready: null, calls: new Map(), pending: new Set(), audio: new Map(), an: new Map(), speaking: new Set(), hold: {}, talking: false, hasMic: false, t: 0, tl: 0 };
+const bMic = document.getElementById('bMic'), voiceHud = document.getElementById('voiceHud');
+const inRoom = () => MP.role === 'host' || MP.role === 'guest';
+function vCtx() { if (!V.ctx) V.ctx = new (window.AudioContext || window.webkitAudioContext)(); if (V.ctx.state === 'suspended') V.ctx.resume().catch(() => {}); return V.ctx; }
+function vBeep(f) {
+  try { const c = vCtx(), o = c.createOscillator(), g = c.createGain(); o.frequency.value = f; g.gain.value = 0.07; o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime + 0.09); } catch (_) { /* nada */ }
+}
+function voiceMic(retry) {
+  if (V.ready && !retry) return V.ready;
+  V.ready = (async () => {
+    let track = null;
+    try {
+      const st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      track = st.getAudioTracks()[0]; V.hasMic = !!track;
+    } catch (e) { V.hasMic = false; }
+    if (!track) track = vCtx().createMediaStreamDestination().stream.getAudioTracks()[0];
+    track.enabled = false;
+    if (V.track && V.track !== track) { try { V.track.stop(); } catch (_) { /* nada */ } }
+    V.track = track; V.stream = new MediaStream([track]);
+    for (const c of V.calls.values()) { const pc = c.peerConnection; if (pc) for (const sn of pc.getSenders()) if (sn.track && sn.track.kind === 'audio') sn.replaceTrack(track).catch(() => {}); }
+    if (V.talking && V.hasMic) track.enabled = true;
+    return V.stream;
+  })();
+  return V.ready;
+}
+function vRid(peerId) { return peerId === 'craftmundo-' + MP.code ? 'host' : peerId; }
+function vDrop(rid, call) {
+  if (call && V.calls.get(rid) !== call) return;
+  const c = V.calls.get(rid); V.calls.delete(rid); V.pending.delete(rid);
+  if (c) { try { c.close(); } catch (_) { /* nada */ } }
+  const a = V.audio.get(rid); if (a) { a.srcObject = null; V.audio.delete(rid); }
+  V.an.delete(rid); V.speaking.delete(rid);
+}
+function vSetup(call) {
+  const rid = vRid(call.peer);
+  const old = V.calls.get(rid); if (old && old !== call) { V.calls.delete(rid); try { old.close(); } catch (_) { /* nada */ } }
+  V.calls.set(rid, call); V.pending.delete(rid);
+  call.on('stream', (rs) => {
+    const a = new Audio(); a.srcObject = rs; a.autoplay = true; a.play().catch(() => {});
+    V.audio.set(rid, a);
+    try { const ctx = vCtx(), an = ctx.createAnalyser(); an.fftSize = 256; ctx.createMediaStreamSource(rs).connect(an); V.an.set(rid, { an, buf: new Uint8Array(an.fftSize) }); } catch (_) { /* nada */ }
+  });
+  call.on('close', () => vDrop(rid, call));
+  call.on('error', () => vDrop(rid, call));
+}
+function voiceStart() {
+  const peer = MP.peer;
+  if (!peer || peer._voice) return;
+  peer._voice = true;
+  peer.on('call', async (call) => { const st = await voiceMic(); call.answer(st); vSetup(call); });
+  voiceMic();
+  mpRender();
+}
+function voiceStop() {
+  for (const rid of [...V.calls.keys()]) vDrop(rid);
+  for (const rid of [...V.audio.keys()]) vDrop(rid);
+  if (V.track) { try { V.track.stop(); } catch (_) { /* nada */ } }
+  V.track = null; V.stream = null; V.ready = null; V.hold = {}; V.talking = false; V.pending.clear(); V.speaking.clear(); V.an.clear();
+  bMic.classList.remove('on'); voiceHud.style.display = 'none';
+}
+function voiceHold(src, on) {
+  on = !!on;
+  if (!!V.hold[src] === on) return;
+  V.hold[src] = on;
+  const want = Object.values(V.hold).some(Boolean);
+  if (want === V.talking) return;
+  if (want && !inRoom()) { V.hold = {}; flash('Entra a una sala para hablar'); return; }
+  V.talking = want;
+  bMic.classList.toggle('on', want);
+  vBeep(want ? 880 : 560);
+  if (want) {
+    voiceMic().then(() => {
+      if (!V.hasMic) { V.talking = false; bMic.classList.remove('on'); flash('Sin micrófono o sin permiso'); voiceMic(true); return; }
+      if (V.track) V.track.enabled = V.talking;
+    });
+  } else if (V.track) V.track.enabled = false;
+}
+function updateVoice(dt) {
+  if (!inRoom()) { if (V.track || V.calls.size) voiceStop(); return; }
+  V.t -= dt;
+  if (V.t <= 0) {
+    V.t = 1;
+    const me = MP.role === 'host' ? 'craftmundo-' + MP.code : MP.myId;
+    for (const id of remotes.keys()) {
+      const pid = id === 'host' ? 'craftmundo-' + MP.code : id;
+      if (V.calls.has(id) || V.pending.has(id) || !(me < pid)) continue;
+      V.pending.add(id);
+      voiceMic().then((st) => { if (MP.peer && remotes.has(id)) { const c = MP.peer.call(pid, st); if (c) vSetup(c); else V.pending.delete(id); } else V.pending.delete(id); });
+    }
+    for (const id of [...V.calls.keys()]) if (!remotes.has(id)) vDrop(id);
+  }
+  V.tl -= dt;
+  if (V.tl <= 0) {
+    V.tl = 0.12;
+    V.speaking.clear();
+    for (const [id, o] of V.an) {
+      o.an.getByteTimeDomainData(o.buf);
+      let m = 0; for (let i = 0; i < o.buf.length; i++) m = Math.max(m, Math.abs(o.buf[i] - 128));
+      if (m > 6) V.speaking.add(id);
+    }
+    const names = [];
+    if (V.talking) names.push('Tú');
+    for (const id of V.speaking) { const r = remotes.get(id); names.push(r ? r.name : 'Jugador'); }
+    voiceHud.style.display = names.length ? 'block' : 'none';
+    if (names.length) voiceHud.textContent = '🔊 ' + names.join(', ');
+  }
+}
+bMic.style.display = 'none';
+{
+  const down = (e) => { e.preventDefault(); e.stopPropagation(); try { bMic.setPointerCapture(e.pointerId); } catch (_) { /* nada */ } voiceHold('btn', true); };
+  const up = () => voiceHold('btn', false);
+  bMic.addEventListener('pointerdown', down);
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((ev) => bMic.addEventListener(ev, up));
+}
+addEventListener('keydown', (e) => { if (e.code === 'KeyT' && !e.repeat && !(e.target && e.target.tagName === 'INPUT')) voiceHold('key', true); });
+addEventListener('keyup', (e) => { if (e.code === 'KeyT') voiceHold('key', false); });
+addEventListener('blur', () => { V.hold = {}; if (V.talking) { V.talking = false; bMic.classList.remove('on'); if (V.track) V.track.enabled = false; } });
+
 function updateMP(dt, now) {
+  updateVoice(dt);
   // enviar mi estado ~10 veces por segundo
   if (MP.role === 'guest' || MP.role === 'host') {
     MP.sendT -= dt;
@@ -3499,4 +3622,4 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
 }
 
 // Útil para pruebas
-window.__game = { rebuildBar, get bar() { return bar; }, get fish() { return fish; }, castRod, placeTorch, lightNear, selTool, TV, setTv, padContainer, pickups, setPack, renderPack, eatItem, startCook, get cook() { return cook; }, animals, makeAnimal, spawnAnimal, eat, get food() { return food; }, set food(v) { food = v; }, firePos, nearFire, mpBlock, get dayT() { return dayT; }, set dayT(v) { dayT = v; }, isNight, DAY_LEN, NIGHT_LEN, MP, remotes, mpHost, mpJoin, mpLeave, get derpy() { return derpy; }, spawnDerpy, get knives() { return knives; }, get car() { return car; }, get driving() { return driving; }, get carKills() { return carKills; }, spawnCar, boardCar, exitCar, carNear, actionPress, setMap, get mapOpen() { return mapOpen; }, get ifly() { return ifly; }, get ironEnergy() { return ironEnergy; }, get rope() { return rope; }, get ham() { return ham; }, get thorFlyT() { return thorFlyT; }, secondaryDown, secondaryUp, get kills() { return kills; }, get ship() { return ship; }, get flying() { return flying; }, get flyT() { return flyT; }, boardShip, shipNear, spawnShip, hitMonster, usePower, applySkin, saveEdits, edits, chunkMeshes, chunks, heightAt, SPAWN, get RD() { return RD; }, get shieldT() { return shieldT; }, get powerCd() { return powerCd; }, placeAtSpawn, unstick, damagePlayer, get hp() { return hp; }, get deadT() { return deadT; }, saveCurrent, get current() { return current; }, get users() { return users; }, switchUser, set, P, monsters, spawnMonster, get held() { return held; }, get hasPick() { return hasPick; }, items, get hasAxe() { return hasAxe; }, breakTime, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, setThird, setView, get viewMode() { return viewMode; }, keys, get target() { return target; }, enterFallback, breakBlock, placeBlock, get: get, inv, setSel: (i) => selectSlot(i) };
+window.__game = { V, voiceHold, rebuildBar, get bar() { return bar; }, get fish() { return fish; }, castRod, placeTorch, lightNear, selTool, TV, setTv, padContainer, pickups, setPack, renderPack, eatItem, startCook, get cook() { return cook; }, animals, makeAnimal, spawnAnimal, eat, get food() { return food; }, set food(v) { food = v; }, firePos, nearFire, mpBlock, get dayT() { return dayT; }, set dayT(v) { dayT = v; }, isNight, DAY_LEN, NIGHT_LEN, MP, remotes, mpHost, mpJoin, mpLeave, get derpy() { return derpy; }, spawnDerpy, get knives() { return knives; }, get car() { return car; }, get driving() { return driving; }, get carKills() { return carKills; }, spawnCar, boardCar, exitCar, carNear, actionPress, setMap, get mapOpen() { return mapOpen; }, get ifly() { return ifly; }, get ironEnergy() { return ironEnergy; }, get rope() { return rope; }, get ham() { return ham; }, get thorFlyT() { return thorFlyT; }, secondaryDown, secondaryUp, get kills() { return kills; }, get ship() { return ship; }, get flying() { return flying; }, get flyT() { return flyT; }, boardShip, shipNear, spawnShip, hitMonster, usePower, applySkin, saveEdits, edits, chunkMeshes, chunks, heightAt, SPAWN, get RD() { return RD; }, get shieldT() { return shieldT; }, get powerCd() { return powerCd; }, placeAtSpawn, unstick, damagePlayer, get hp() { return hp; }, get deadT() { return deadT; }, saveCurrent, get current() { return current; }, get users() { return users; }, switchUser, set, P, monsters, spawnMonster, get held() { return held; }, get hasPick() { return hasPick; }, items, get hasAxe() { return hasAxe; }, breakTime, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, setThird, setView, get viewMode() { return viewMode; }, keys, get target() { return target; }, enterFallback, breakBlock, placeBlock, get: get, inv, setSel: (i) => selectSlot(i) };

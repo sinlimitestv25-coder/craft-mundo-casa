@@ -12,7 +12,10 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
+import android.Manifest;
+import android.content.pm.PackageManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -27,9 +30,19 @@ public class MainActivity extends Activity {
     private String url;
     private long lastBack = 0;
     private final Handler h = new Handler(Looper.getMainLooper());
+    private PermissionRequest pendingReq = null;
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(code, perms, res);
+        if (pendingReq != null) {
+            if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) pendingReq.grant(pendingReq.getResources()); else pendingReq.deny();
+            pendingReq = null;
+        }
+    }
 
     // Estado del control, en el orden "standard" del navegador (0=X/cruz, 1=O, 2=cuadrado, 3=triangulo, 4=L1, 5=R1, 6=L2, 7=R2, 8=Share, 9=Options, 10=L3, 11=R3, 12-15=cruceta, 16=PS)
-    private final boolean[] btn = new boolean[17];
+    private final boolean[] btn = new boolean[18];
     private final float[] ax = new float[4];
     private volatile boolean seen = false;
     private volatile boolean trigL = false, trigR = false, keyL2 = false, keyR2 = false;
@@ -85,6 +98,7 @@ public class MainActivity extends Activity {
         if (fromPad && (i >= 0 || isBtnCode)) {
             seen = true; lastKey = code;
             if (e.getDevice() != null) dev = e.getDevice().getName();
+            if (i < 0) { i = 17; }   // boton sin asignar (p. ej. el panel tactil del control): se usa para hablar
             if (i >= 0 && e.getAction() != KeyEvent.ACTION_MULTIPLE) {
                 boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
                 if (i == 6) { keyL2 = down; down = down || trigL; }
@@ -134,7 +148,19 @@ public class MainActivity extends Activity {
         s.setDomStorageEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
-        web.setWebChromeClient(new WebChromeClient());
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onPermissionRequest(final PermissionRequest req) {
+                runOnUiThread(() -> {
+                    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                        req.grant(req.getResources());
+                    } else {
+                        pendingReq = req;
+                        requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 7);
+                    }
+                });
+            }
+        });
         web.setWebViewClient(new WebViewClient() {
             @Override
             public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
