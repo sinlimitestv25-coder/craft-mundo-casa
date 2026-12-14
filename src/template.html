@@ -117,6 +117,12 @@
   @keyframes ocultar{0%,70%{opacity:1}100%{opacity:0;visibility:hidden}}
   @media (orientation:portrait){body.touch #rotate{display:flex}body.touch #bView,body.touch #bMenu,body.touch #bFull,body.touch #bMap{top:104px}}
   #hearts{position:fixed;bottom:98px;left:50%;transform:translateX(-50%);display:flex;gap:1px;pointer-events:none;font-size:22px;line-height:1;text-shadow:0 1px 2px #000;z-index:2}
+  #hunger{position:fixed;bottom:124px;left:50%;transform:translateX(-50%);display:flex;gap:1px;pointer-events:none;font-size:17px;line-height:1;text-shadow:0 1px 2px #000;z-index:2}
+  #hunger span.e{opacity:.25;filter:grayscale(1)}
+  #wfx{position:fixed;inset:0;background:rgba(30,90,200,.38);pointer-events:none;opacity:0;transition:opacity .15s;z-index:1}
+  #bEat{display:none;position:fixed;left:12px;bottom:100px;z-index:4;background:rgba(0,0,0,.5);color:#fff;border:2px solid rgba(255,255,255,.55);border-radius:12px;padding:10px 14px;font-size:15px;font-weight:700;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:none}
+  body.touch #bEat{left:calc(18px + env(safe-area-inset-left));bottom:calc(176px + env(safe-area-inset-bottom));padding:8px 12px;font-size:14px}
+  body.touch #bEat small{display:none}
   #hearts span{color:#e0303a}
   #hearts span.e{color:rgba(25,25,35,.6)}
   #power{position:fixed;right:16px;bottom:18px;z-index:4;display:flex;align-items:center;gap:8px;min-width:130px;padding:8px 12px;border-radius:10px;overflow:hidden;background:rgba(0,0,0,.5);border:2px solid rgba(255,255,255,.4);color:#fff;font-family:inherit;cursor:pointer;text-align:left;-webkit-tap-highlight-color:transparent}
@@ -197,6 +203,9 @@
 <canvas id="c"></canvas>
 <div id="cross"></div>
 <div id="hearts"></div>
+<div id="hunger"></div>
+<div id="wfx"></div>
+<button id="bEat">🍖 Comer <small>(G)</small></button>
 <div id="hurt"></div>
 <div id="shipfx"></div>
 <div id="flyhud"></div>
