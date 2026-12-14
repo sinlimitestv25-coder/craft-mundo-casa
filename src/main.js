@@ -2449,11 +2449,33 @@ function setTv(on) {
 }
 if (/(^|[#&])tv\b/.test(location.hash)) setTv(true);
 addEventListener('gamepadconnected', () => setTv(true));
+// App Android (WebView): el control llega por un puente nativo, porque el WebView no siempre entrega el Gamepad API
+let padInfo = { src: 'ninguno', id: '', raw: '' };
+const nativePad = () => {
+  if (!window.AndroidPad) return null;
+  let st; try { st = JSON.parse(window.AndroidPad.state()); } catch (e) { return null; }
+  if (!st.seen) return null;
+  padInfo = { src: 'app', id: st.dev, raw: 'tecla ' + st.k };
+  return { connected: true, buttons: st.b.map((v) => ({ pressed: !!v })), axes: st.a };
+};
 const getPad = () => {
+  const n = nativePad();
+  if (n) return n;
   const l = navigator.getGamepads ? navigator.getGamepads() : [];
-  for (const g of l) if (g && g.connected) return g;
+  for (const g of l) if (g && g.connected) { padInfo = { src: 'web', id: g.id, raw: g.mapping || 'sin mapeo' }; return g; }
   return null;
 };
+const padStat = document.createElement('div');
+padStat.id = 'padstat';
+document.body.appendChild(padStat);
+function updatePadStat(g) {
+  const show = TV.on && padContainer();
+  padStat.style.display = show ? 'block' : 'none';
+  if (!show) return;
+  if (!g) { padStat.textContent = 'Control: no detectado' + (window.AndroidPad ? ' (app)' : ' (web)') + ' \u2014 aprieta cualquier bot\u00f3n'; return; }
+  const on = []; g.buttons.forEach((x, i) => { if (x && x.pressed) on.push(i); });
+  padStat.textContent = 'Control (' + padInfo.src + '): ' + (padInfo.id || '?') + ' \u00b7 ' + padInfo.raw + ' \u00b7 botones [' + on.join(',') + '] \u00b7 ejes ' + g.axes.slice(0, 4).map((v) => (+v).toFixed(1)).join(' ');
+}
 function padKey(code, v) { if (TV.k[code] !== v) { TV.k[code] = v; keys[code] = v; } }
 function padReleaseAll() {
   for (const c in TV.k) if (TV.k[c]) { TV.k[c] = false; keys[c] = false; }
@@ -2509,6 +2531,7 @@ function padActivate() {
 }
 function updatePad(dt) {
   const g = getPad();
+  updatePadStat(g);
   if (!g) { if (TV.on) padReleaseAll(); return; }
   if (!TV.on) setTv(true);
   const b = (i) => !!(g.buttons[i] && g.buttons[i].pressed);

@@ -7,9 +7,12 @@ import android.graphics.Color;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.InputDevice;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -24,6 +27,90 @@ public class MainActivity extends Activity {
     private String url;
     private long lastBack = 0;
     private final Handler h = new Handler(Looper.getMainLooper());
+
+    // Estado del control, en el orden "standard" del navegador (0=X/cruz, 1=O, 2=cuadrado, 3=triangulo, 4=L1, 5=R1, 6=L2, 7=R2, 8=Share, 9=Options, 10=L3, 11=R3, 12-15=cruceta, 16=PS)
+    private final boolean[] btn = new boolean[17];
+    private final float[] ax = new float[4];
+    private volatile boolean seen = false;
+    private volatile int lastKey = 0;
+    private volatile String dev = "";
+
+    public class PadBridge {
+        @JavascriptInterface
+        public String state() {
+            StringBuilder sb = new StringBuilder("{\"seen\":").append(seen).append(",\"k\":").append(lastKey)
+                .append(",\"dev\":\"").append(dev.replace("\"", "")).append("\",\"b\":[");
+            for (int i = 0; i < btn.length; i++) sb.append(i > 0 ? "," : "").append(btn[i] ? 1 : 0);
+            sb.append("],\"a\":[");
+            for (int i = 0; i < ax.length; i++) sb.append(i > 0 ? "," : "").append(ax[i]);
+            return sb.append("]}").toString();
+        }
+    }
+
+    private static int padIndex(int code) {
+        switch (code) {
+            case KeyEvent.KEYCODE_BUTTON_A: return 0;
+            case KeyEvent.KEYCODE_BUTTON_B: return 1;
+            case KeyEvent.KEYCODE_BUTTON_X: return 2;
+            case KeyEvent.KEYCODE_BUTTON_Y: return 3;
+            case KeyEvent.KEYCODE_BUTTON_L1: return 4;
+            case KeyEvent.KEYCODE_BUTTON_R1: return 5;
+            case KeyEvent.KEYCODE_BUTTON_L2: return 6;
+            case KeyEvent.KEYCODE_BUTTON_R2: return 7;
+            case KeyEvent.KEYCODE_BUTTON_SELECT: return 8;
+            case KeyEvent.KEYCODE_BUTTON_START: return 9;
+            case KeyEvent.KEYCODE_BUTTON_THUMBL: return 10;
+            case KeyEvent.KEYCODE_BUTTON_THUMBR: return 11;
+            case KeyEvent.KEYCODE_DPAD_UP: return 12;
+            case KeyEvent.KEYCODE_DPAD_DOWN: return 13;
+            case KeyEvent.KEYCODE_DPAD_LEFT: return 14;
+            case KeyEvent.KEYCODE_DPAD_RIGHT: return 15;
+            case KeyEvent.KEYCODE_BUTTON_MODE: return 16;
+            case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER: return 0;
+            default: return -1;
+        }
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent e) {
+        int src = e.getSource();
+        boolean fromPad = (src & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
+                || (src & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+                || (src & InputDevice.SOURCE_DPAD) == InputDevice.SOURCE_DPAD;
+        int code = e.getKeyCode();
+        if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_HOME) return super.dispatchKeyEvent(e);
+        int i = padIndex(code);
+        boolean isBtnCode = code >= KeyEvent.KEYCODE_BUTTON_A && code <= KeyEvent.KEYCODE_BUTTON_MODE;
+        if (fromPad && (i >= 0 || isBtnCode)) {
+            seen = true; lastKey = code;
+            if (e.getDevice() != null) dev = e.getDevice().getName();
+            if (i >= 0 && e.getAction() != KeyEvent.ACTION_MULTIPLE) btn[i] = e.getAction() == KeyEvent.ACTION_DOWN;
+            return true;
+        }
+        return super.dispatchKeyEvent(e);
+    }
+
+    @Override
+    public boolean dispatchGenericMotionEvent(MotionEvent m) {
+        if ((m.getSource() & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK && m.getAction() == MotionEvent.ACTION_MOVE) {
+            seen = true;
+            if (m.getDevice() != null) dev = m.getDevice().getName();
+            ax[0] = m.getAxisValue(MotionEvent.AXIS_X);
+            ax[1] = m.getAxisValue(MotionEvent.AXIS_Y);
+            boolean zr = m.getDevice() != null && m.getDevice().getMotionRange(MotionEvent.AXIS_Z) != null;
+            ax[2] = m.getAxisValue(zr ? MotionEvent.AXIS_Z : MotionEvent.AXIS_RX);
+            ax[3] = m.getAxisValue(zr ? MotionEvent.AXIS_RZ : MotionEvent.AXIS_RY);
+            float hx = m.getAxisValue(MotionEvent.AXIS_HAT_X), hy = m.getAxisValue(MotionEvent.AXIS_HAT_Y);
+            if (hx != 0 || hy != 0 || btn[12] || btn[13] || btn[14] || btn[15]) {
+                btn[12] = hy < -0.5; btn[13] = hy > 0.5; btn[14] = hx < -0.5; btn[15] = hx > 0.5;
+            }
+            float lt = Math.max(m.getAxisValue(MotionEvent.AXIS_LTRIGGER), m.getAxisValue(MotionEvent.AXIS_BRAKE));
+            float rt = Math.max(m.getAxisValue(MotionEvent.AXIS_RTRIGGER), m.getAxisValue(MotionEvent.AXIS_GAS));
+            btn[6] = lt > 0.5; btn[7] = rt > 0.5;
+            return true;
+        }
+        return super.dispatchGenericMotionEvent(m);
+    }
 
     @Override
     protected void onCreate(Bundle b) {
@@ -54,6 +141,7 @@ public class MainActivity extends Activity {
                 return !r.getUrl().getHost().endsWith("vercel.app");
             }
         });
+        web.addJavascriptInterface(new PadBridge(), "AndroidPad");
         setContentView(web);
         web.loadUrl(url);
         immersive();
