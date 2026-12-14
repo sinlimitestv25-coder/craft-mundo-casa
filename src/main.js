@@ -672,7 +672,8 @@ const AXE_T = { 5: 1.2, 6: 0.25, 7: 0.6, 16: 1.2, 17: 0.25, 18: 1.2, 19: 0.25 };
 // Piedra y ladrillo: SOLO con pico (segundos con pico)
 const PICK_T = { 3: 1.0, 8: 1.0 };
 const needsPick = (id) => PICK_T[id] !== undefined;
-const items = { palo: 0, cruda: 0, cocida: 0, manzana: 0, bayas: 0 };
+const items = { palo: 0, manzana: 0, bayas: 0, raw: {}, cooked: {} };
+let packOpen = false, cook = null;
 let hasAxe = false, hasPick = false, held = 'none';
 const breakTime = (id) => (needsPick(id) ? PICK_T[id] : (hasAxe && AXE_T[id]) || HARD[id]);
 const wantTool = (id) => (needsPick(id) ? (hasPick ? 'pick' : 'none') : (AXE_T[id] && hasAxe ? 'axe' : 'none'));
@@ -780,17 +781,37 @@ function renderFood() {
   foodShown = n;
   foodSpans.forEach((sp, i) => sp.classList.toggle('e', i >= n));
 }
-const FOODS = [['cocida', 6, 'carne cocida'], ['manzana', 3, 'una manzana'], ['bayas', 2, 'bayas'], ['cruda', 2, 'carne cruda']];
+const MEAT = {
+  vaca: { n: 'Carne de vaca', i: '🥩', r: 1, c: 7 }, cerdo: { n: 'Carne de cerdo', i: '🥓', r: 1, c: 6 },
+  oveja: { n: 'Cordero', i: '🍖', r: 1, c: 6 }, gallina: { n: 'Pollo', i: '🍗', r: 1, c: 4 },
+  conejo: { n: 'Conejo', i: '🍖', r: 1, c: 4 }, ciervo: { n: 'Venado', i: '🥩', r: 1, c: 7 },
+  zorro: { n: 'Carne de zorro', i: '🍖', r: 1, c: 4 }, lobo: { n: 'Carne de lobo', i: '🥩', r: 1, c: 5 },
+  oso: { n: 'Carne de oso', i: '🥩', r: 2, c: 8 }, pez: { n: 'Pescado', i: '🐟', r: 1, c: 4 },
+  ave: { n: 'Carne de ave', i: '🍗', r: 1, c: 3 }, carne: { n: 'Carne', i: '🥩', r: 1, c: 5 },
+};
+const sumObj = (o) => { let n = 0; for (const k in o) n += o[k] || 0; return n; };
+function eatItem(kind, type) {
+  if (deadT > 0 || !active() || eatCd > 0) return false;
+  if (food >= MAX_FOOD - 0.4) { flash('Ya estás lleno'); return false; }
+  let v, n;
+  if (kind === 'cooked' && items.cooked[type] > 0) { items.cooked[type]--; v = MEAT[type].c; n = MEAT[type].n + ' cocida'; }
+  else if (kind === 'raw' && items.raw[type] > 0) { items.raw[type]--; v = MEAT[type].r; n = MEAT[type].n + ' cruda'; }
+  else if (kind === 'fruit' && items[type] > 0) { items[type]--; v = type === 'manzana' ? 3 : 2; n = type === 'manzana' ? 'una manzana' : 'bayas'; }
+  else return false;
+  food = Math.min(MAX_FOOD, food + v); eatCd = 0.4;
+  flash('Comiste ' + n + ' (+' + v + ')'); updateItems(); renderFood();
+  return true;
+}
 function eat() {
   if (deadT > 0 || !active() || eatCd > 0) return;
-  if (food >= MAX_FOOD - 0.4) { flash('Ya est\u00E1s lleno'); return; }
-  for (const [k, v, n] of FOODS) {
-    if (items[k] > 0) {
-      items[k]--; food = Math.min(MAX_FOOD, food + v); eatCd = 0.5;
-      flash('Comiste ' + n + ' (+' + v + ')'); updateItems(); renderFood();
-      return;
-    }
-  }
+  if (food >= MAX_FOOD - 0.4) { flash('Ya estás lleno'); return; }
+  const best = (o, f) => Object.keys(o).filter((k) => o[k] > 0).sort((x, y) => f(y) - f(x))[0];
+  const c = best(items.cooked, (k) => MEAT[k].c);
+  if (c) { eatItem('cooked', c); return; }
+  if (items.manzana > 0) { eatItem('fruit', 'manzana'); return; }
+  if (items.bayas > 0) { eatItem('fruit', 'bayas'); return; }
+  const r = best(items.raw, (k) => MEAT[k].r);
+  if (r) { eatItem('raw', r); return; }
   flash('No tienes comida: caza animales o junta frutas');
 }
 function updateHunger(dt, moving) {
@@ -1063,9 +1084,38 @@ function hitAnimal(a, dx, dz, dmg) {
   a.kx = dx / l * kb; a.kz = dz / l * kb; a.vy = Math.max(a.vy, 4);
   if (a.kind !== 'hostil') a.fleeT = 4;
   if (a.hp <= 0) {
+    dropMeat(a);
     removeAnimal(a);
-    items.cruda += a.meat; updateItems();
-    flash('+' + a.meat + ' carne cruda (' + a.n + ')');
+  }
+}
+/* ---------- Objetos en el suelo (carne que sueltan los animales) ---------- */
+const pickups = [];
+function dropMeat(a) {
+  const info = MEAT[a.type] || MEAT.carne;
+  const g = new Group();
+  const mk = (w, h, d, c, x, y, z) => { const m = new Mesh(new BoxGeometry(w, h, d), new MeshBasicMaterial({ color: c })); m.position.set(x, y, z); g.add(m); return m; };
+  mk(0.34, 0.24, 0.26, 0xd9505a, 0, 0.12, 0); mk(0.16, 0.1, 0.1, 0xf4efe0, 0.22, 0.12, 0); mk(0.36, 0.06, 0.28, 0xff9aa5, 0, 0.27, 0);
+  const glow = new Mesh(new BoxGeometry(0.1, 1.6, 0.1), new MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.45, depthWrite: false })); glow.position.y = 1; g.add(glow);
+  g.position.set(a.x, a.y + 0.3, a.z); scene.add(g);
+  pickups.push({ g, x: a.x, y: a.y + 0.3, z: a.z, vy: 3, type: MEAT[a.type] ? a.type : 'carne', n: a.meat, t: 90 });
+}
+function updatePickups(dt) {
+  const now = performance.now();
+  for (let i = pickups.length - 1; i >= 0; i--) {
+    const k = pickups[i];
+    k.t -= dt;
+    k.vy = Math.max(k.vy - 24 * dt, -20); let ny = k.y + k.vy * dt;
+    if (boxHit(k.x, ny, k.z, 0.15, 0.3)) { ny = Math.floor(ny) + 1; k.vy = 0; }
+    k.y = ny;
+    k.g.position.set(k.x, k.y + Math.sin(now / 300 + i) * 0.04 + 0.1, k.z); k.g.rotation.y += dt * 2;
+    k.g.visible = k.t > 8 || Math.floor(now / 200) % 2 === 0;
+    let take = false;
+    if (active() && deadT <= 0 && Math.hypot(P.x - k.x, P.z - k.z) < 1.8 && Math.abs(P.y + 0.8 - k.y) < 2.5) take = true;
+    if (take) {
+      items.raw[k.type] = (items.raw[k.type] || 0) + k.n; updateItems();
+      flash('+' + k.n + ' ' + MEAT[k.type].n + ' cruda → Mochila');
+    }
+    if (take || k.t <= 0) { scene.remove(k.g); k.g.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); pickups.splice(i, 1); }
   }
 }
 function countKind(t) { let n = 0; for (const a of animals) if (a.type === t) n++; return n; }
@@ -1092,6 +1142,8 @@ function spawnAnimal() {
   }
 }
 function updateAnimals(dt) {
+  updatePickups(dt);
+  updateCook(dt);
   const cap = touchMode ? 11 : 15;
   if (animals.length < cap) { animT -= dt; if (animT <= 0) { spawnAnimal(); animT = animals.length < 5 ? 0.3 : 1.5; } }
   const now = performance.now();
@@ -1963,15 +2015,10 @@ const itemsEl = document.getElementById('items');
 function updateItems() {
   const parts = [];
   if (items.palo > 0) parts.push('Palos: ' + items.palo);
-  const fd = [];
-  if (items.cruda > 0) fd.push(items.cruda + ' carne cruda');
-  if (items.cocida > 0) fd.push(items.cocida + ' cocida');
-  if (items.manzana > 0) fd.push(items.manzana + ' manzana' + (items.manzana > 1 ? 's' : ''));
-  if (items.bayas > 0) fd.push(items.bayas + ' bayas');
-  if (fd.length) parts.push('\uD83C\uDF56 ' + fd.join(', '));
   parts.push(hasPick ? 'Pico \u2714' : 'Sin pico');
   parts.push(hasAxe ? 'Hacha \u2714' : 'Sin hacha');
   itemsEl.textContent = parts.join(' \u00b7 ');
+  if (packOpen) renderPack();
 }
 updateItems();
 
@@ -1980,7 +2027,6 @@ const RECIPES = [
   { id: 'pico', name: 'Pico (rompe piedra)', needs: [['palo', 2], ['madera', 3]], give: () => { hasPick = true; held = 'pick'; }, done: () => hasPick },
   { id: 'hacha', name: 'Hacha (tala r\u00e1pido)', needs: [['palo', 2], ['piedra', 3]], give: () => { hasAxe = true; held = 'axe'; }, done: () => hasAxe },
   { id: 'fogata', name: 'Fogata (se pone delante tuyo)', needs: [['madera', 3], ['palo', 2]], can: () => !!firePos(), hint: 'No hay lugar delante', give: () => { const f = firePos(); set(f[0], f[1], f[2], 21); touchChunks(f[0], f[2]); mpBlock(f[0], f[1], f[2], 21); }, done: () => false },
-  { id: 'cocinar', name: 'Cocinar carne (junto a una fogata)', needs: [['cruda', 1]], can: () => nearFire(), hint: 'Ac\u00E9rcate a una fogata', give: () => { items.cocida++; }, done: () => false },
 ];
 function firePos() {
   const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
@@ -1997,7 +2043,7 @@ function nearFire() {
 }
 const have = (k) => (k === 'madera' ? inv[5] : k === 'piedra' ? inv[3] : items[k]);
 const take = (k, n) => { if (k === 'madera') inv[5] -= n; else if (k === 'piedra') inv[3] -= n; else items[k] -= n; };
-const LABEL = { madera: 'Madera', piedra: 'Piedra', palo: 'Palos', cruda: 'Carne cruda' };
+const LABEL = { madera: 'Madera', piedra: 'Piedra', palo: 'Palos' };
 const craftEl = document.getElementById('craft');
 const craftList = document.getElementById('craftlist');
 function renderCraft() {
@@ -2024,6 +2070,76 @@ function renderCraft() {
     craftList.appendChild(row);
   }
 }
+/* ---------- Mochila: comida, cocinar y objetos ---------- */
+const packEl = document.getElementById('pack'), packList = document.getElementById('packlist'), packFire = document.getElementById('packfire');
+let cookBar = null, lastNear = false;
+const COOK_TIME = 4;
+function startCook(type) { if (!nearFire() || !(items.raw[type] > 0)) return; cook = { type, t: 0 }; renderPack(); }
+function updateCook(dt) {
+  const near = nearFire();
+  if (cook) {
+    if (!(items.raw[cook.type] > 0)) cook = null;
+    else if (near) {
+      cook.t += dt;
+      if (cook.t >= COOK_TIME) {
+        const t = cook.type;
+        items.raw[t]--; items.cooked[t] = (items.cooked[t] || 0) + 1;
+        flash('🔥 ' + MEAT[t].n + ' lista (cocida)');
+        cook = items.raw[t] > 0 ? { type: t, t: 0 } : null;
+        updateItems();
+      } else if (cookBar) cookBar.style.width = (cook.t / COOK_TIME * 100) + '%';
+    }
+  }
+  if (packOpen && near !== lastNear) renderPack();
+}
+function renderPack() {
+  const near = nearFire(); lastNear = near;
+  packFire.textContent = near ? '🔥 Hay una fogata cerca: puedes cocinar' : 'Sin fogata cerca. Consíguela en Construir (C) y ponla donde estés.';
+  packFire.className = near ? 'y' : 'n';
+  packList.innerHTML = ''; cookBar = null;
+  const row = (icon, name, count, btns, bar) => {
+    const r = document.createElement('div'); r.className = 'rec';
+    const t = document.createElement('div'); t.innerHTML = '<b>' + icon + ' ' + name + '</b> ×' + count;
+    if (bar) { const w = document.createElement('div'); w.className = 'cbar'; const i = document.createElement('i'); w.appendChild(i); t.appendChild(w); cookBar = i; i.style.width = (cook.t / COOK_TIME * 100) + '%'; }
+    const bx = document.createElement('div'); bx.className = 'bx';
+    for (const [lbl, fn, dis] of btns) { const b = document.createElement('button'); b.textContent = lbl; b.disabled = !!dis; b.addEventListener('click', fn); bx.appendChild(b); }
+    r.append(t, bx); packList.appendChild(r);
+  };
+  const head = (t) => { const h = document.createElement('div'); h.className = 'psec'; h.textContent = t; packList.appendChild(h); };
+  let any = false;
+  const raws = Object.keys(items.raw).filter((k) => items.raw[k] > 0);
+  if (raws.length) { head('Carne cruda'); any = true; }
+  for (const k of raws) {
+    const cooking = cook && cook.type === k;
+    row(MEAT[k].i, MEAT[k].n, items.raw[k], [
+      [cooking ? 'Cocinando…' : 'Cocinar', () => startCook(k), !near || cooking],
+      ['Comer +' + MEAT[k].r, () => eatItem('raw', k), false],
+    ], cooking);
+  }
+  const cooked = Object.keys(items.cooked).filter((k) => items.cooked[k] > 0);
+  if (cooked.length) { head('Carne cocida'); any = true; }
+  for (const k of cooked) row(MEAT[k].i, MEAT[k].n + ' (cocida)', items.cooked[k], [['Comer +' + MEAT[k].c, () => eatItem('cooked', k), false]]);
+  if (items.manzana > 0 || items.bayas > 0) { head('Frutas'); any = true; }
+  if (items.manzana > 0) row('🍎', 'Manzana', items.manzana, [['Comer +3', () => eatItem('fruit', 'manzana'), false]]);
+  if (items.bayas > 0) row('🫐', 'Bayas', items.bayas, [['Comer +2', () => eatItem('fruit', 'bayas'), false]]);
+  if (!any) { const e = document.createElement('div'); e.className = 'psec'; e.textContent = 'No tienes comida. Caza animales y junta frutas.'; packList.appendChild(e); }
+  head('Objetos');
+  const o = document.createElement('div'); o.className = 'pobj';
+  o.textContent = 'Palos: ' + items.palo + ' · ' + (hasPick ? 'Pico ✔' : 'Sin pico') + ' · ' + (hasAxe ? 'Hacha ✔' : 'Sin hacha');
+  packList.appendChild(o);
+}
+function setPack(v) {
+  packOpen = v; menuOpen = v;
+  packEl.style.display = v ? 'flex' : 'none';
+  if (v) {
+    mining = false;
+    for (const k in keys) keys[k] = false;
+    renderPack();
+    if (document.pointerLockElement) document.exitPointerLock();
+  } else if (!fallback) lockPointer();
+}
+document.getElementById('packclose').addEventListener('click', () => setPack(false));
+document.getElementById('bPack').addEventListener('click', (e) => { e.stopPropagation(); if (!idle) setPack(!packOpen); });
 let menuOpen = false;
 function setMenu(v) {
   menuOpen = v;
@@ -2207,7 +2323,8 @@ addEventListener('keydown', (e) => {
   keys[e.code] = true;
   if (e.code === 'F5' || e.code === 'KeyV') cycleView();
   if (e.code === 'KeyM' && (locked || fallback || mapOpen) && (!menuOpen || mapOpen)) { setMap(!mapOpen); return; }
-  if (e.code === 'KeyC' && !mapOpen && (locked || fallback || menuOpen)) { setMenu(!menuOpen); return; }
+  if (e.code === 'KeyB' && !mapOpen && (locked || fallback || packOpen)) { setPack(!packOpen); return; }
+  if (e.code === 'KeyC' && !mapOpen && !packOpen && (locked || fallback || menuOpen)) { setMenu(!menuOpen); return; }
   if (menuOpen) return;
   if (e.code === 'KeyF') { P.fly = !P.fly; P.vy = 0; }
   if (e.code === 'KeyG') eat();
@@ -2791,7 +2908,10 @@ function skinGradient(k) {
 }
 function applyProfile(u) {
   for (const id of HOTBAR) inv[id] = num(u.inv && u.inv[id]);
-  items.palo = num(u.palo); items.cruda = num(u.cruda); items.cocida = num(u.cocida); items.manzana = num(u.manzana); items.bayas = num(u.bayas);
+  items.palo = num(u.palo); items.manzana = num(u.manzana); items.bayas = num(u.bayas);
+  items.raw = {}; items.cooked = {};
+  for (const k in MEAT) { items.raw[k] = num(u.raw && u.raw[k]); items.cooked[k] = num(u.cooked && u.cooked[k]); }
+  items.raw.carne += num(u.cruda); items.cooked.carne += num(u.cocida); cook = null;
   food = u.food === undefined ? MAX_FOOD : Math.max(0, Math.min(MAX_FOOD, Number(u.food) || 0)); foodShown = -1; renderFood();
   hasAxe = !!u.hasAxe; hasPick = !!u.hasPick;
   held = hasPick ? 'pick' : hasAxe ? 'axe' : 'none';
@@ -2810,7 +2930,7 @@ function saveCurrent() {
   const u = users[current];
   u.inv = {}; for (const id of HOTBAR) u.inv[id] = inv[id];
   u.hp = hp;
-  u.palo = items.palo; u.cruda = items.cruda; u.cocida = items.cocida; u.manzana = items.manzana; u.bayas = items.bayas; u.food = +food.toFixed(2); u.hasAxe = hasAxe; u.hasPick = hasPick; u.sel = sel;
+  u.palo = items.palo; u.raw = items.raw; u.cooked = items.cooked; u.manzana = items.manzana; u.bayas = items.bayas; u.food = +food.toFixed(2); u.hasAxe = hasAxe; u.hasPick = hasPick; u.sel = sel;
   if (MP.role !== 'guest') { u.px = P.x; u.py = P.y; u.pz = P.z; }
   u.updated = Date.now();
   saveUsers();
@@ -2999,4 +3119,4 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
 }
 
 // Útil para pruebas
-window.__game = { animals, makeAnimal, spawnAnimal, eat, get food() { return food; }, set food(v) { food = v; }, firePos, nearFire, mpBlock, get dayT() { return dayT; }, set dayT(v) { dayT = v; }, isNight, DAY_LEN, NIGHT_LEN, MP, remotes, mpHost, mpJoin, mpLeave, get derpy() { return derpy; }, spawnDerpy, get knives() { return knives; }, get car() { return car; }, get driving() { return driving; }, get carKills() { return carKills; }, spawnCar, boardCar, exitCar, carNear, actionPress, setMap, get mapOpen() { return mapOpen; }, get ifly() { return ifly; }, get ironEnergy() { return ironEnergy; }, get rope() { return rope; }, get ham() { return ham; }, get thorFlyT() { return thorFlyT; }, secondaryDown, secondaryUp, get kills() { return kills; }, get ship() { return ship; }, get flying() { return flying; }, get flyT() { return flyT; }, boardShip, shipNear, spawnShip, hitMonster, usePower, applySkin, saveEdits, edits, chunkMeshes, chunks, heightAt, SPAWN, get RD() { return RD; }, get shieldT() { return shieldT; }, get powerCd() { return powerCd; }, placeAtSpawn, unstick, damagePlayer, get hp() { return hp; }, get deadT() { return deadT; }, saveCurrent, get current() { return current; }, get users() { return users; }, switchUser, set, P, monsters, spawnMonster, get held() { return held; }, get hasPick() { return hasPick; }, items, get hasAxe() { return hasAxe; }, breakTime, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, setThird, setView, get viewMode() { return viewMode; }, keys, get target() { return target; }, enterFallback, breakBlock, placeBlock, get: get, inv, setSel: (i) => selectSlot(i) };
+window.__game = { pickups, setPack, renderPack, eatItem, startCook, get cook() { return cook; }, animals, makeAnimal, spawnAnimal, eat, get food() { return food; }, set food(v) { food = v; }, firePos, nearFire, mpBlock, get dayT() { return dayT; }, set dayT(v) { dayT = v; }, isNight, DAY_LEN, NIGHT_LEN, MP, remotes, mpHost, mpJoin, mpLeave, get derpy() { return derpy; }, spawnDerpy, get knives() { return knives; }, get car() { return car; }, get driving() { return driving; }, get carKills() { return carKills; }, spawnCar, boardCar, exitCar, carNear, actionPress, setMap, get mapOpen() { return mapOpen; }, get ifly() { return ifly; }, get ironEnergy() { return ironEnergy; }, get rope() { return rope; }, get ham() { return ham; }, get thorFlyT() { return thorFlyT; }, secondaryDown, secondaryUp, get kills() { return kills; }, get ship() { return ship; }, get flying() { return flying; }, get flyT() { return flyT; }, boardShip, shipNear, spawnShip, hitMonster, usePower, applySkin, saveEdits, edits, chunkMeshes, chunks, heightAt, SPAWN, get RD() { return RD; }, get shieldT() { return shieldT; }, get powerCd() { return powerCd; }, placeAtSpawn, unstick, damagePlayer, get hp() { return hp; }, get deadT() { return deadT; }, saveCurrent, get current() { return current; }, get users() { return users; }, switchUser, set, P, monsters, spawnMonster, get held() { return held; }, get hasPick() { return hasPick; }, items, get hasAxe() { return hasAxe; }, breakTime, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, setThird, setView, get viewMode() { return viewMode; }, keys, get target() { return target; }, enterFallback, breakBlock, placeBlock, get: get, inv, setSel: (i) => selectSlot(i) };

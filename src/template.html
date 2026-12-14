@@ -31,7 +31,6 @@
   #mine i{display:block;height:100%;background:#ffd666}
   #daynight{position:fixed;top:10px;right:12px;width:46px;height:46px;border-radius:50%;border:3px solid rgba(255,255,255,.7);box-sizing:border-box;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:4;box-shadow:0 2px 6px rgba(0,0,0,.4)}
   #daynight b{font-size:22px;line-height:1;background:rgba(0,0,0,.35);border-radius:50%;width:28px;height:28px;display:flex;align-items:center;justify-content:center;font-weight:400}
-  body.fb:not(.touch) #daynight{right:300px}
   body.touch #daynight{right:auto;left:calc(10px + env(safe-area-inset-left));top:8px;width:36px;height:36px;border-width:2px}
   body.touch #daynight b{font-size:16px;width:22px;height:22px}
   body.touch #bFull{left:calc(54px + env(safe-area-inset-left))}
@@ -101,6 +100,24 @@
   .ucard .edit{font-size:11px;background:none;border:0;color:#a8d4ff;text-decoration:underline;cursor:pointer}
   .ucard .del{font-size:11px;background:none;border:0;color:#ffb3b3;text-decoration:underline;cursor:pointer}
   #pnote{margin-top:14px;font-size:12px;opacity:.75}
+  #pack{display:none;position:fixed;inset:0;align-items:center;justify-content:center;background:rgba(10,20,40,.55);z-index:5;overflow:auto}
+  #pack .box{width:360px;max-width:94vw;max-height:92vh;overflow:auto;padding:16px 18px;background:rgba(20,28,40,.96);border:2px solid rgba(255,255,255,.25);border-radius:12px;color:#fff;margin:auto}
+  #pack h2{margin:0 0 4px;font-size:21px}
+  #pack p{margin:0 0 8px;font-size:12px}
+  #pack p.y{color:#ffb347}#pack p.n{color:#b9c3d0}
+  #pack .psec{margin:10px 0 2px;font-size:12px;letter-spacing:.04em;text-transform:uppercase;opacity:.7}
+  #pack .pobj{font-size:13px;opacity:.9}
+  #pack .rec{padding:7px 0;font-size:14px;line-height:1.3}
+  #pack .bx{display:flex;gap:6px;flex-shrink:0}
+  #pack .rec button{padding:7px 10px;font-size:13px}
+  #pack .cbar{margin-top:4px;height:6px;border-radius:3px;background:rgba(255,255,255,.2);overflow:hidden}
+  #pack .cbar i{display:block;height:100%;width:0;background:#ffb347}
+  #packclose{background:#444;margin-top:12px;width:100%;color:#fff;border:0;border-radius:6px;padding:9px;font-size:14px;cursor:pointer}
+  #bPack{display:none;position:fixed;top:8px;right:calc(292px + env(safe-area-inset-right));z-index:6;background:rgba(0,0,0,.45);color:#fff;border:2px solid rgba(255,255,255,.5);border-radius:8px;padding:8px 12px;font-size:14px;cursor:pointer}
+  body.touch #bPack,body.fb #bPack{display:block}
+  body.touch #bPack .t{display:none}
+  body.touch #bPack{padding:4px 8px;font-size:16px;border-width:1px;border-radius:7px;line-height:1.2;right:calc(146px + env(safe-area-inset-right))}
+  body.fb:not(.touch) #daynight{right:400px}
   #bMap b,#bView b,#bMenu b{font-weight:400}
   body.touch #bMap .t,body.touch #bView .t,body.touch #bMenu .t{display:none}
   body.touch #bMenu,body.touch #bView,body.touch #bMap{padding:4px 8px;font-size:16px;border-width:1px;border-radius:7px;line-height:1.2}
@@ -115,9 +132,10 @@
   #rotate p{margin:0}
   @keyframes gira{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
   @keyframes ocultar{0%,70%{opacity:1}100%{opacity:0;visibility:hidden}}
-  @media (orientation:portrait){body.touch #rotate{display:flex}body.touch #bView,body.touch #bMenu,body.touch #bFull,body.touch #bMap{top:104px}}
+  @media (orientation:portrait){body.touch #rotate{display:flex}body.touch #bView,body.touch #bMenu,body.touch #bFull,body.touch #bMap,body.touch #bPack{top:104px}}
   #hearts{position:fixed;bottom:98px;left:50%;transform:translateX(-50%);display:flex;gap:1px;pointer-events:none;font-size:22px;line-height:1;text-shadow:0 1px 2px #000;z-index:2}
   #hunger{position:fixed;bottom:124px;left:50%;transform:translateX(-50%);display:flex;gap:1px;pointer-events:none;font-size:17px;line-height:1;text-shadow:0 1px 2px #000;z-index:2}
+  body.touch #hunger{bottom:auto;top:55px;left:calc(50% + 104px);transform:none;font-size:14px}
   #hunger span.e{opacity:.25;filter:grayscale(1)}
   #wfx{position:fixed;inset:0;background:rgba(30,90,200,.38);pointer-events:none;opacity:0;transition:opacity .15s;z-index:1}
   #bEat{display:none;position:fixed;left:12px;bottom:100px;z-index:4;background:rgba(0,0,0,.5);color:#fff;border:2px solid rgba(255,255,255,.55);border-radius:12px;padding:10px 14px;font-size:15px;font-weight:700;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:none}
@@ -225,9 +243,11 @@
 <div id="mpHud"></div>
 <div id="mpPanel"><div class="box"><h2>👥 Multijugador</h2><div id="mpBody"></div><button class="gray" id="mpClose">Cerrar</button></div></div>
 <div id="craft"><div class="box"><h2>Construir</h2><p>Tecla C para cerrar. Madera: rompe árboles. Piedra: rompe rocas.</p><div id="craftlist"></div><button id="craftclose">Cerrar</button></div></div>
+<div id="pack"><div class="box"><h2>🎒 Mochila</h2><p id="packfire"></p><div id="packlist"></div><button id="packclose">Cerrar</button></div></div>
 <div id="touch"><div id="lookpad"></div>
 <div id="dpad"><button class="up" data-k="KeyW">▲</button><button class="lf" data-k="KeyA">◀</button><button class="rt" data-k="KeyD">▶</button><button class="dn" data-k="KeyS">▼</button></div>
 <div id="actions"><button id="bJump">Saltar</button><button id="bPlace">Colocar</button><button id="bBreak">Romper</button></div></div>
+<button id="bPack"><b>🎒</b><span class="t"> Mochila</span></button>
 <button id="bMap"><b>🗺️</b><span class="t"> Mapa</span></button>
 <button id="bView"><b>👁</b><span class="t"> Vista</span></button>
 <button id="bMenu"><b>☰</b><span class="t"> Menú</span></button>
