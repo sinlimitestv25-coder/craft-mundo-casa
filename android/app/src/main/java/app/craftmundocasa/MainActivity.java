@@ -32,6 +32,7 @@ public class MainActivity extends Activity {
     private final boolean[] btn = new boolean[17];
     private final float[] ax = new float[4];
     private volatile boolean seen = false;
+    private volatile boolean trigL = false, trigR = false, keyL2 = false, keyR2 = false;
     private volatile int lastKey = 0;
     private volatile String dev = "";
 
@@ -84,7 +85,12 @@ public class MainActivity extends Activity {
         if (fromPad && (i >= 0 || isBtnCode)) {
             seen = true; lastKey = code;
             if (e.getDevice() != null) dev = e.getDevice().getName();
-            if (i >= 0 && e.getAction() != KeyEvent.ACTION_MULTIPLE) btn[i] = e.getAction() == KeyEvent.ACTION_DOWN;
+            if (i >= 0 && e.getAction() != KeyEvent.ACTION_MULTIPLE) {
+                boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
+                if (i == 6) { keyL2 = down; down = down || trigL; }
+                if (i == 7) { keyR2 = down; down = down || trigR; }
+                btn[i] = down;
+            }
             return true;
         }
         return super.dispatchKeyEvent(e);
@@ -106,7 +112,8 @@ public class MainActivity extends Activity {
             }
             float lt = Math.max(m.getAxisValue(MotionEvent.AXIS_LTRIGGER), m.getAxisValue(MotionEvent.AXIS_BRAKE));
             float rt = Math.max(m.getAxisValue(MotionEvent.AXIS_RTRIGGER), m.getAxisValue(MotionEvent.AXIS_GAS));
-            btn[6] = lt > 0.5; btn[7] = rt > 0.5;
+            trigL = lt > 0.5; trigR = rt > 0.5;
+            btn[6] = trigL || keyL2; btn[7] = trigR || keyR2;
             return true;
         }
         return super.dispatchGenericMotionEvent(m);
