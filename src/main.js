@@ -2033,9 +2033,30 @@ function rebuildBar() {
     hotbarEl.appendChild(s);
     return s;
   });
+  plusEl = document.createElement('div');
+  plusEl.className = 'slot plus';
+  plusEl.innerHTML = '<div class="sw em">\u2795</div>';
+  plusEl.addEventListener('mousedown', (e) => { e.stopPropagation(); e.preventDefault(); setPack(true, 'inv'); });
+  extraEl = document.createElement('div');
+  extraEl.className = 'slot';
+  hotbarEl.append(extraEl, plusEl);
   slots.forEach((s, j) => s.classList.toggle('on', j === sel));
   updateHotbar();
 }
+/* Barra compacta (tele y celular): 5 casillas + "+" que abre la mochila; si lo elegido est\u00e1 fuera de las 5, se muestra aparte */
+const BAR_VIS = 5;
+let plusEl = null, extraEl = null;
+function applyCompact() {
+  if (!plusEl) return;
+  const cl = document.body.classList;
+  const compact = (cl.contains('tv') || cl.contains('touch')) && bar.length > BAR_VIS;
+  slots.forEach((s, j) => { s.style.display = compact && j >= BAR_VIS ? 'none' : ''; });
+  plusEl.style.display = compact ? '' : 'none';
+  const showExtra = compact && sel >= BAR_VIS && slots[sel];
+  extraEl.style.display = showExtra ? '' : 'none';
+  if (showExtra) { extraEl.className = slots[sel].className + ' on extra'; extraEl.innerHTML = slots[sel].innerHTML; }
+}
+new MutationObserver(applyCompact).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 function updateHotbar() {
   slots.forEach((s, j) => {
     const it = bar[j];
@@ -2043,6 +2064,7 @@ function updateHotbar() {
     s.querySelector('.cnt').textContent = c > 0 ? c : '';
     s.classList.toggle('empty', !it.t && c <= 0);
   });
+  applyCompact();
   const it = bar[sel];
   nameEl.textContent = it.t ? TOOLDEF[it.t][1] + (it.t === 'torch' ? ' \u00d7 ' + items.antorcha : '') : BLOCKS[it.b].name + ' \u00d7 ' + inv[it.b];
 }
@@ -2631,7 +2653,7 @@ function updatePad(dt) {
       if (edge(4)) selectSlot(sel - 1);
       if (edge(5)) selectSlot(sel + 1);
       if (edge(11)) cycleView();
-      if (edge(9)) pauseGame();
+      if (edge(9) || edge(8)) pauseGame();
       if (edge(12)) setPack(true, 'inv');
       if (edge(14)) setPack(true, 'craft');
       if (edge(13)) setPack(true, 'food');

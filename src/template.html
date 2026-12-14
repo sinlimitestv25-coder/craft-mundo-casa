@@ -20,6 +20,11 @@
   #cross:before{left:10px;top:2px;width:2px;height:18px}
   #cross:after{top:10px;left:2px;height:2px;width:18px}
   #hotbar{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;max-width:94vw;gap:4px;padding:4px;background:rgba(0,0,0,.45);border-radius:6px}
+  body.tv #hotbar,body.touch #hotbar{background:none}
+  body.tv .slot,body.touch .slot{background:rgba(0,0,0,.2)}
+  body.tv .slot.on,body.touch .slot.on{background:rgba(255,255,255,.28)}
+  .slot.plus .sw.em{font-size:20px}
+  .slot.extra{margin-left:6px}
   .slot.tool{background:rgba(255,200,80,.12)}
   .slot .sw.em{display:flex;align-items:center;justify-content:center;font-size:22px;line-height:1;box-shadow:none;background:none}
   body.touch .slot .sw.em{font-size:clamp(11px,2.4vw,17px)}
@@ -158,11 +163,11 @@
   body.tv #hud{font-size:20px;top:14px;left:16px}
   body.tv #daynight{width:64px;height:64px;top:14px;right:18px}
   body.tv #daynight b{font-size:32px;width:40px;height:40px}
-  body.tv .slot{width:62px;height:62px}
-  body.tv #hotbar{bottom:22px;gap:6px;padding:6px}
-  body.tv #bname{font-size:22px;bottom:104px}
-  body.tv #hearts{font-size:32px;bottom:138px}
-  body.tv #hunger{font-size:26px;bottom:178px}
+  body.tv .slot{width:54px;height:54px}
+  body.tv #hotbar{bottom:14px;gap:6px;padding:4px}
+  body.tv #bname{font-size:22px;bottom:76px}
+  body.tv #hearts{font-size:32px;bottom:106px}
+  body.tv #hunger{font-size:26px;bottom:146px}
   body.tv #power,body.tv #power2{transform:scale(1.25);transform-origin:right bottom}
   body.tv #power{bottom:24px;right:28px}
   body.tv #power2{bottom:100px;right:28px}
