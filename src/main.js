@@ -3222,7 +3222,7 @@ function voiceMic(retry) {
   V.ready = (async () => {
     let track = null;
     try {
-      const st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      const st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false, voiceIsolation: false, channelCount: 1, sampleRate: 48000 } });
       track = st.getAudioTracks()[0]; V.hasMic = !!track;
     } catch (e) { V.hasMic = false; }
     if (!track) track = vCtx().createMediaStreamDestination().stream.getAudioTracks()[0];
@@ -3235,6 +3235,16 @@ function voiceMic(retry) {
   })();
   return V.ready;
 }
+// Audio de mejor calidad: m\u00e1s bitrate y sin DTX (que corta las voces suaves o agudas)
+function vSdp(sdp) {
+  const m = /a=rtpmap:(\d+) opus\/48000/.exec(sdp);
+  if (!m) return sdp;
+  const pt = m[1], extra = 'maxaveragebitrate=96000;stereo=0;usedtx=0;useinbandfec=1;maxplaybackrate=48000';
+  const re = new RegExp('a=fmtp:' + pt + ' ([^\\r\\n]*)');
+  if (re.test(sdp)) return sdp.replace(re, (all, prm) => 'a=fmtp:' + pt + ' ' + prm.split(';').filter((x) => x && !/^(maxaveragebitrate|stereo|usedtx|useinbandfec|maxplaybackrate)=/.test(x)).concat(extra).join(';'));
+  return sdp.replace(m[0], m[0] + '\r\na=fmtp:' + pt + ' ' + extra);
+}
+const V_OPTS = { sdpTransform: vSdp };
 function vRid(peerId) { return peerId === 'craftmundo-' + MP.code ? 'host' : peerId; }
 function vDrop(rid, call) {
   if (call && V.calls.get(rid) !== call) return;
@@ -3259,7 +3269,7 @@ function voiceStart() {
   const peer = MP.peer;
   if (!peer || peer._voice) return;
   peer._voice = true;
-  peer.on('call', async (call) => { const st = await voiceMic(); call.answer(st); vSetup(call); });
+  peer.on('call', async (call) => { const st = await voiceMic(); call.answer(st, V_OPTS); vSetup(call); });
   voiceMic();
   mpRender();
 }
@@ -3297,7 +3307,7 @@ function updateVoice(dt) {
       const pid = id === 'host' ? 'craftmundo-' + MP.code : id;
       if (V.calls.has(id) || V.pending.has(id) || !(me < pid)) continue;
       V.pending.add(id);
-      voiceMic().then((st) => { if (MP.peer && remotes.has(id)) { const c = MP.peer.call(pid, st); if (c) vSetup(c); else V.pending.delete(id); } else V.pending.delete(id); });
+      voiceMic().then((st) => { if (MP.peer && remotes.has(id)) { const c = MP.peer.call(pid, st, V_OPTS); if (c) vSetup(c); else V.pending.delete(id); } else V.pending.delete(id); });
     }
     for (const id of [...V.calls.keys()]) if (!remotes.has(id)) vDrop(id);
   }
