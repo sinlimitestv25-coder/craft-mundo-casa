@@ -2012,13 +2012,14 @@ function flashEmpty() {
 }
 selectSlot(0);
 const itemsEl = document.getElementById('items');
+itemsEl.style.display = 'none';
 function updateItems() {
   const parts = [];
   if (items.palo > 0) parts.push('Palos: ' + items.palo);
   parts.push(hasPick ? 'Pico \u2714' : 'Sin pico');
   parts.push(hasAxe ? 'Hacha \u2714' : 'Sin hacha');
   itemsEl.textContent = parts.join(' \u00b7 ');
-  if (packOpen) renderPack();
+  if (packOpen) renderTab();
 }
 updateItems();
 
@@ -2044,7 +2045,6 @@ function nearFire() {
 const have = (k) => (k === 'madera' ? inv[5] : k === 'piedra' ? inv[3] : items[k]);
 const take = (k, n) => { if (k === 'madera') inv[5] -= n; else if (k === 'piedra') inv[3] -= n; else items[k] -= n; };
 const LABEL = { madera: 'Madera', piedra: 'Piedra', palo: 'Palos' };
-const craftEl = document.getElementById('craft');
 const craftList = document.getElementById('craftlist');
 function renderCraft() {
   craftList.innerHTML = '';
@@ -2090,7 +2090,7 @@ function updateCook(dt) {
       } else if (cookBar) cookBar.style.width = (cook.t / COOK_TIME * 100) + '%';
     }
   }
-  if (packOpen && near !== lastNear) renderPack();
+  if (packOpen && packTab === 'food' && near !== lastNear) renderPack();
 }
 function renderPack() {
   const near = nearFire(); lastNear = near;
@@ -2128,32 +2128,51 @@ function renderPack() {
   o.textContent = 'Palos: ' + items.palo + ' · ' + (hasPick ? 'Pico ✔' : 'Sin pico') + ' · ' + (hasAxe ? 'Hacha ✔' : 'Sin hacha');
   packList.appendChild(o);
 }
-function setPack(v) {
+let packTab = 'inv';
+const swatch = (id) => '#' + BLOCKS[id].top.toString(16).padStart(6, '0');
+function renderInv() {
+  const g = document.getElementById('invgrid'); g.innerHTML = '';
+  HOTBAR.forEach((id, i) => {
+    const c = document.createElement('button'); c.className = 'icell' + (i === sel ? ' on' : '') + (inv[id] <= 0 ? ' empty' : '');
+    const sw = document.createElement('div'); sw.className = 'sw';
+    sw.style.background = 'linear-gradient(' + swatch(id) + ' 0 35%, #' + BLOCKS[id].side.toString(16).padStart(6, '0') + ' 35% 100%)';
+    const n = document.createElement('span'); n.textContent = BLOCKS[id].name;
+    const q = document.createElement('b'); q.textContent = inv[id];
+    c.append(sw, n, q);
+    c.addEventListener('click', () => { selectSlot(i); renderInv(); });
+    g.appendChild(c);
+  });
+  const o = document.getElementById('invobj'); o.innerHTML = '';
+  const tool = (ic, name, ok) => { const d = document.createElement('div'); d.className = 'tool' + (ok ? ' ok' : ''); d.textContent = ic + ' ' + name + (ok ? '' : ' (no)'); o.appendChild(d); };
+  const cnt = (ic, name, n) => { const d = document.createElement('div'); d.className = 'tool' + (n > 0 ? ' ok' : ''); d.textContent = ic + ' ' + name + ' ×' + n; o.appendChild(d); };
+  cnt('🪵', 'Palos', items.palo);
+  tool('⛏️', 'Pico', hasPick); tool('🪓', 'Hacha', hasAxe);
+  cnt('🍎', 'Manzanas', items.manzana); cnt('🫐', 'Bayas', items.bayas);
+  cnt('🥩', 'Carne cruda', sumObj(items.raw)); cnt('🍖', 'Carne cocida', sumObj(items.cooked));
+}
+function renderTab() {
+  for (const t of ['inv', 'craft', 'food']) {
+    document.getElementById('tab-' + t).style.display = t === packTab ? 'block' : 'none';
+    document.querySelector('#ptabs [data-t="' + t + '"]').classList.toggle('on', t === packTab);
+  }
+  if (packTab === 'inv') renderInv(); else if (packTab === 'craft') renderCraft(); else renderPack();
+}
+function setPack(v, tab) {
   packOpen = v; menuOpen = v;
   packEl.style.display = v ? 'flex' : 'none';
   if (v) {
+    if (tab) packTab = tab;
     mining = false;
     for (const k in keys) keys[k] = false;
-    renderPack();
+    renderTab();
     if (document.pointerLockElement) document.exitPointerLock();
   } else if (!fallback) lockPointer();
 }
+document.querySelectorAll('#ptabs button').forEach((b) => b.addEventListener('click', () => { packTab = b.dataset.t; renderTab(); }));
 document.getElementById('packclose').addEventListener('click', () => setPack(false));
-document.getElementById('bPack').addEventListener('click', (e) => { e.stopPropagation(); if (!idle) setPack(!packOpen); });
+document.getElementById('bPack').addEventListener('click', (e) => { e.stopPropagation(); if (!idle) setPack(!packOpen, 'inv'); });
 let menuOpen = false;
-function setMenu(v) {
-  menuOpen = v;
-  craftEl.style.display = v ? 'flex' : 'none';
-  if (v) {
-    mining = false;
-    for (const k in keys) keys[k] = false;
-    renderCraft();
-    if (document.pointerLockElement) document.exitPointerLock();
-  } else if (!fallback) {
-    lockPointer();
-  }
-}
-document.getElementById('craftclose').addEventListener('click', () => setMenu(false));
+const setMenu = (v) => setPack(v, 'craft');
 /* ---------- Mapa (botón Mapa o tecla M) ---------- */
 const mapEl = document.getElementById('map');
 const mapC = document.getElementById('mapc');
@@ -2323,8 +2342,11 @@ addEventListener('keydown', (e) => {
   keys[e.code] = true;
   if (e.code === 'F5' || e.code === 'KeyV') cycleView();
   if (e.code === 'KeyM' && (locked || fallback || mapOpen) && (!menuOpen || mapOpen)) { setMap(!mapOpen); return; }
-  if (e.code === 'KeyB' && !mapOpen && (locked || fallback || packOpen)) { setPack(!packOpen); return; }
-  if (e.code === 'KeyC' && !mapOpen && !packOpen && (locked || fallback || menuOpen)) { setMenu(!menuOpen); return; }
+  if ((e.code === 'KeyI' || e.code === 'KeyC' || e.code === 'KeyB') && !mapOpen && (locked || fallback || packOpen)) {
+    const t = e.code === 'KeyI' ? 'inv' : e.code === 'KeyC' ? 'craft' : 'food';
+    if (packOpen && packTab === t) setPack(false); else setPack(true, t);
+    return;
+  }
   if (menuOpen) return;
   if (e.code === 'KeyF') { P.fly = !P.fly; P.vy = 0; }
   if (e.code === 'KeyG') eat();

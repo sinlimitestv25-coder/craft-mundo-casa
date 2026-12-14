@@ -104,6 +104,20 @@
   #pack .box{width:360px;max-width:94vw;max-height:92vh;overflow:auto;padding:16px 18px;background:rgba(20,28,40,.96);border:2px solid rgba(255,255,255,.25);border-radius:12px;color:#fff;margin:auto}
   #pack h2{margin:0 0 4px;font-size:21px}
   #pack p{margin:0 0 8px;font-size:12px}
+  #pack p.hint{opacity:.7}
+  #ptabs{display:flex;gap:6px;margin:6px 0 10px}
+  #ptabs button{flex:1;padding:8px 4px;font-size:13px;font-weight:700;color:#fff;background:rgba(255,255,255,.12);border:2px solid transparent;border-radius:8px;cursor:pointer}
+  #ptabs button.on{background:#3fa34d;border-color:#fff}
+  #invgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .icell{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 4px 6px;color:#fff;background:rgba(255,255,255,.1);border:3px solid rgba(255,255,255,.2);border-radius:8px;cursor:pointer;font-size:12px}
+  .icell.on{border-color:#fff;background:rgba(255,255,255,.28)}
+  .icell.empty .sw{opacity:.35}
+  .icell .sw{width:38px;height:38px;border-radius:4px;box-shadow:inset 0 -6px 0 rgba(0,0,0,.2)}
+  .icell b{position:absolute;right:6px;top:2px;font-size:14px;text-shadow:0 1px 2px #000}
+  @media (max-height:460px){#pack .box{width:560px}#invgrid{grid-template-columns:repeat(5,1fr);gap:6px}.icell{padding:6px 2px 4px;font-size:11px}.icell .sw{width:26px;height:26px}#pack h2{font-size:17px}#ptabs{margin:4px 0 6px}#pack p.hint{margin-bottom:6px}}
+  #invobj{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+  #invobj .tool{font-size:12px;padding:5px 8px;border-radius:6px;background:rgba(255,255,255,.08);opacity:.55}
+  #invobj .tool.ok{opacity:1;background:rgba(63,163,77,.35)}
   #pack p.y{color:#ffb347}#pack p.n{color:#b9c3d0}
   #pack .psec{margin:10px 0 2px;font-size:12px;letter-spacing:.04em;text-transform:uppercase;opacity:.7}
   #pack .pobj{font-size:13px;opacity:.9}
@@ -242,8 +256,12 @@
 <div id="map"><div class="box"><h2>🗺️ Mapa</h2><canvas id="mapc"></canvas><div id="mapinfo"></div><div class="lg">Flecha roja: tú · Amarillo: inicio · Celeste: nave · Naranja: auto · Verde: zombis</div><div class="row"><button id="mapin" class="gray">➕ Acercar</button><button id="mapout" class="gray">➖ Alejar</button><button id="mapclose">Cerrar</button></div></div></div>
 <div id="mpHud"></div>
 <div id="mpPanel"><div class="box"><h2>👥 Multijugador</h2><div id="mpBody"></div><button class="gray" id="mpClose">Cerrar</button></div></div>
-<div id="craft"><div class="box"><h2>Construir</h2><p>Tecla C para cerrar. Madera: rompe árboles. Piedra: rompe rocas.</p><div id="craftlist"></div><button id="craftclose">Cerrar</button></div></div>
-<div id="pack"><div class="box"><h2>🎒 Mochila</h2><p id="packfire"></p><div id="packlist"></div><button id="packclose">Cerrar</button></div></div>
+<div id="pack"><div class="box"><h2>🎒 Mochila</h2>
+<div id="ptabs"><button data-t="inv">Inventario</button><button data-t="craft">Construir</button><button data-t="food">Comida</button></div>
+<div id="tab-inv"><p class="hint">Toca un bloque para elegirlo y poder ponerlo.</p><div id="invgrid"></div><div id="invobj"></div></div>
+<div id="tab-craft"><p class="hint">Madera: rompe árboles. Piedra: rompe rocas (con pico).</p><div id="craftlist"></div></div>
+<div id="tab-food"><p id="packfire"></p><div id="packlist"></div></div>
+<button id="packclose">Cerrar</button></div></div>
 <div id="touch"><div id="lookpad"></div>
 <div id="dpad"><button class="up" data-k="KeyW">▲</button><button class="lf" data-k="KeyA">◀</button><button class="rt" data-k="KeyD">▶</button><button class="dn" data-k="KeyS">▼</button></div>
 <div id="actions"><button id="bJump">Saltar</button><button id="bPlace">Colocar</button><button id="bBreak">Romper</button></div></div>
