@@ -3370,7 +3370,7 @@ addEventListener('touchstart', () => { initTouch(); showFs(); }, { passive: true
 // Instalar como app: Android (Chrome) ofrece el aviso; en iPhone se explica a mano.
 const installBtn = document.getElementById('installBtn');
 let installEvt = null;
-addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; if (touchMode) installBtn.style.display = 'inline-block'; });
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; installBtn.style.display = 'inline-block'; });
 addEventListener('appinstalled', () => { installBtn.style.display = 'none'; });
 installBtn.addEventListener('click', async () => {
   if (!installEvt) return;
