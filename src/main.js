@@ -464,14 +464,14 @@ const legR = part(0.24, 0.6, 0.26, 0x2d3a8c, 0.13, 0.6, 0, true);
 /* ---------- Poderes (uno por armadura) ---------- */
 const POWERS = {
   rojo:    { icon: '\u26A1', name: 'Rayo', cd: 3, desc: 'Rayo: 2 corazones' },
-  spider:  { icon: '\uD83D\uDD78\uFE0F', name: 'Telara\u00F1a', cd: 6, desc: 'Atrapa 4 s' },
+  spider:  { icon: '\uD83D\uDD78\uFE0F', name: 'Telara\u00F1a', cd: 6, desc: 'Atrapa 4 s y 1 coraz\u00F3n' },
   capitan: { icon: '\uD83D\uDEE1\uFE0F', name: 'Escudo', cd: 8, desc: 'Sin da\u00F1o 4 s' },
   verde:   { icon: '\uD83D\uDCAA', name: 'Fuerza', passive: true, desc: 'Golpes de 2 corazones' },
   thor:    { icon: '\uD83D\uDD28', name: 'Martillo', cd: 4, desc: 'Lanzar: 2 corazones' },
-  ciclope: { icon: '\uD83D\uDC41\uFE0F', name: 'Rayo \u00F3ptico', cd: 2, desc: 'Rayo rojo que rebota: 3 corazones' },
+  ciclope: { icon: '\uD83D\uDC41\uFE0F', name: 'Rayo \u00F3ptico', cd: 2, desc: 'Rayo rojo sostenido que rebota' },
   rumi:    { icon: '\uD83D\uDDE1\uFE0F', name: 'Espada', cd: 2, desc: 'Tajo: 2 corazones' },
   mira:    { icon: '\uD83C\uDF00', name: 'Giro', cd: 4, desc: 'Giro: 2 corazones' },
-  zoey:    { icon: '\uD83D\uDD2A', name: 'Cuchillos', cd: 3, desc: '3 cuchillos' },
+  zoey:    { icon: '\uD83D\uDD2A', name: 'Cuchillos', cd: 3, desc: '2 tandas de 3 cuchillos' },
 };
 // Segundo poder (tecla Q): volar con energía (Iron Man), columpio (Spider-Man), volar con el martillo (Thor)
 const POWERS2 = {
@@ -485,6 +485,8 @@ const power2El = document.getElementById('power2');
 const power2Fill = power2El.querySelector('i');
 const RAY_TIME = 10;
 let rayT = 0, rayAcc = 0;
+const OPTIC_TIME = 1.5;
+let opticT = 0, opticAcc = 0, zoeyShots = 2, zoeyRecharge = 0;
 let curSkin = 'rojo', powerCd = 0, powerMax = 1, shieldT = 0, beamT = 0;
 const powerEl = document.getElementById('power');
 const powerFill = powerEl.querySelector('i');
@@ -495,7 +497,7 @@ function refreshPower() {
   powerEl.querySelector('.nm').textContent = pw.name;
   powerEl.querySelector('.ds').textContent = pw.passive ? pw.desc : 'Tecla E';
   powerEl.classList.toggle('passive', !!pw.passive);
-  powerCd = 0; shieldT = 0; rayT = 0;
+  powerCd = 0; shieldT = 0; rayT = 0; opticT = 0; zoeyShots = 2;
   ifly = false; thorFlyT = 0; thorCd = 0; rope = null; ham = null;
   const p2 = POWERS2[curSkin];
   power2El.style.display = p2 ? 'flex' : 'none';
@@ -1260,7 +1262,7 @@ function placeBeam(m, from, to, w) {
   m.scale.set(w, w, len); m.lookAt(to[0], to[1], to[2]); m.visible = true;
 }
 // Rayo de C\u00EDclope: sale de los ojos, rebota una vez en un bloque y da\u00F1a a zombis y jugadores
-function opticBlast(eye, d) {
+function opticBlast(eye, d, dmg = 3) {
   let o = [eye[0] + d[0] * 0.5, eye[1] - 0.05 + d[1] * 0.5, eye[2] + d[2] * 0.5], dir = d.slice(), left = 24;
   beamM.material.color.setHex(0xff2a2a);
   for (let seg = 0; seg < 2; seg++) {
@@ -1270,7 +1272,7 @@ function opticBlast(eye, d) {
       const t = rayBox(o, dir, [m.x - 0.55, m.y - 0.1, m.z - 0.55], [m.x + 0.55, m.y + MH + 0.1, m.z + 0.55]);
       if (t !== null && t < limit) hits.push(m);
     }
-    for (const m of hits) hitMonster(m, dir[0] * 1, dir[2] * 1, 3);
+    if (dmg > 0) for (const m of hits) hitMonster(m, dir[0] * 1, dir[2] * 1, dmg);
     const end = [o[0] + dir[0] * limit, o[1] + dir[1] * limit, o[2] + dir[2] * limit];
     placeBeam(seg ? beam2M : beamM, o, end, 0.2);
     if (!tb || seg) break;
@@ -1303,8 +1305,9 @@ function usePower() {
     return;
   }
   if (curSkin === 'ciclope') {
+    if (opticT > 0) return;
     opticBlast(eye, d);
-    powerCd = powerMax = pw.cd; startSwing();
+    opticT = OPTIC_TIME; opticAcc = 0; startSwing();
     return;
   }
   if (curSkin === 'spider') {
@@ -1321,13 +1324,18 @@ function usePower() {
     shootBeam(from, [eye[0] + d[0] * len, eye[1] + d[1] * len, eye[2] + d[2] * len], curSkin === 'rojo' ? 0x7fe9ff : 0xf4f4f4, curSkin === 'rojo' ? 0.16 : 0.06);
     if (hit) {
       if (curSkin === 'rojo') hitMonster(hit, hit.x - P.x, hit.z - P.z, 2);
-      else freezeMonster(hit);
+      else { freezeMonster(hit); hitMonster(hit, hit.x - P.x, hit.z - P.z, 1); }
     }
   } else if (curSkin === 'capitan') {
     shieldT = 4;
   } else if (curSkin === 'thor') {
     if (!throwHammer(d)) return;
-  } else if (curSkin === 'rumi' || curSkin === 'mira' || curSkin === 'zoey') {
+  } else if (curSkin === 'zoey') {
+    hunterPower(d);
+    zoeyShots--;
+    if (zoeyShots > 0) { powerCd = powerMax = 0.35; zoeyRecharge = 3.5; startSwing(); return; }
+    zoeyShots = 2;
+  } else if (curSkin === 'rumi' || curSkin === 'mira') {
     hunterPower(d);
   }
   powerCd = powerMax = pw.cd;
@@ -1639,8 +1647,20 @@ function updateRay(dt) {
   if (hit && rayAcc >= 0.4) { rayAcc = 0; hitMonster(hit, hit.x - P.x, hit.z - P.z, 1); }
   if (rayT <= 0) { rayT = 0; powerCd = powerMax = POWERS.rojo.cd; }
 }
+function updateOptic(dt) {
+  if (zoeyShots === 1) { zoeyRecharge -= dt; if (zoeyRecharge <= 0) zoeyShots = 2; }
+  if (opticT <= 0) return;
+  if (curSkin !== 'ciclope' || flying || driving || deadT > 0) { opticT = 0; powerCd = powerMax = POWERS.ciclope.cd; return; }
+  if (!active()) return;
+  opticT -= dt; opticAcc += dt;
+  const tick = opticAcc >= 0.35;
+  if (tick) opticAcc = 0;
+  opticBlast([P.x, P.y + EYE, P.z], lookDir(), tick ? 1 : 0);
+  if (opticT <= 0) { opticT = 0; powerCd = powerMax = POWERS.ciclope.cd; }
+}
 function updateHero(dt, now) {
   updateRay(dt);
+  updateOptic(dt);
   if (rope && (!active() || deadT > 0 || !get(rope.cell[0], rope.cell[1], rope.cell[2]))) swingEnd();
   if (ifly) {
   }
