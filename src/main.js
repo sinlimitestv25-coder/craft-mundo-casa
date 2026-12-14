@@ -137,7 +137,7 @@ function loadEdits() {
   } catch (_) { /* sin guardado */ }
 }
 function saveEdits() {
-  if (!editsDirty) return;
+  if (!editsDirty || MP.role === 'guest') return;
   editsDirty = false;
   try {
     const o = {};
@@ -575,6 +575,7 @@ function breakBlock() {
   const id = get(x, y, z);
   set(x, y, z, 0);
   touchChunks(x, z);
+  mpBlock(x, y, z, 0);
   if (inv[id] !== undefined) { inv[id]++; updateHotbar(); }
   return true;
 }
@@ -589,6 +590,7 @@ function placeBlock() {
   inv[id]--;
   updateHotbar();
   touchChunks(x, z);
+  mpBlock(x, y, z, id);
   startSwing();
 }
 
@@ -620,7 +622,7 @@ function updateDay(dt) {
     if (night) flash('🌙 Llegó la noche… cuidado con los zombis');
     else {
       flash('☀️ Amanece: los zombis se prenden fuego');
-      for (const m of monsters) if (!m.burn) m.burn = 0.5 + Math.random() * 5;
+      if (MP.role !== 'guest') for (const m of monsters) if (!m.burn) m.burn = 0.5 + Math.random() * 5;
     }
   }
   const k = daylight();
@@ -715,18 +717,41 @@ function makeMonster(x, y, z) {
   drawHearts(mon);
   return mon;
 }
+function netPlayers() {
+  const a = [{ id: 'host', x: P.x, y: P.y, z: P.z, ok: active() && deadT <= 0 }];
+  for (const [id, r] of remotes) a.push({ id, x: r.x, y: r.y, z: r.z, ok: !r.dead });
+  return a;
+}
+let monId = 1;
 function spawnMonster() {
+  const pl = netPlayers(), c = pl[Math.floor(Math.random() * pl.length)];
   for (let i = 0; i < 30; i++) {
     const a = Math.random() * Math.PI * 2, r = 14 + Math.random() * 18;
-    const x = Math.floor(P.x + Math.cos(a) * r), z = Math.floor(P.z + Math.sin(a) * r);
+    const x = Math.floor(c.x + Math.cos(a) * r), z = Math.floor(c.z + Math.sin(a) * r);
     let y = H - 1;
     while (y > 0 && !get(x, y, z)) y--;
-    monsters.push(makeMonster(x + 0.5, y + 1.01, z + 0.5));
+    const mm = makeMonster(x + 0.5, y + 1.01, z + 0.5); mm.id = monId++;
+    monsters.push(mm);
     return;
   }
 }
-function hitMonster(m, dx, dz, dmg) {
+function addKill() {
+  kills++; carKills++;
+  let said = false;
+  if (kills >= KILLS_NEEDED) { kills = 0; if (SKINS[curSkin].hunter) spawnDerpy(); else spawnShip(); said = true; }
+  if (carKills >= CAR_KILLS) { carKills = 0; if (!driving) { spawnCar(); said = true; } }
+  if (!said) flash('Nave ' + kills + '/' + KILLS_NEEDED + ' \u00b7 Auto ' + carKills + '/' + CAR_KILLS);
+}
+function freezeMonster(m) {
+  if (m.isRemote) return;
+  m.flash = 0.15;
+  if (m.ghost) { mpSendAll({ t: 'fz', id: m.id }); return; }
+  m.frozen = 4;
+}
+function hitMonster(m, dx, dz, dmg, by) {
   if (dmg === undefined) dmg = curSkin === 'verde' ? 2 : 1;
+  if (m.isRemote) { pvpHit(m, dx, dz, dmg); return; }
+  if (m.ghost) { m.flash = 0.2; mpSendAll({ t: 'hz', id: m.id, dx, dz, dmg }); return; }
   m.hp = Math.max(0, m.hp - dmg); m.flash = 0.2;
   const l = Math.hypot(dx, dz) || 1;
   const kb = dmg >= 2 ? 9 : 6;
@@ -734,17 +759,48 @@ function hitMonster(m, dx, dz, dmg) {
   drawHearts(m);
   if (m.hp <= 0) {
     removeMonster(m); spawnT = 6;
-    kills++; carKills++;
-    let said = false;
-    if (kills >= KILLS_NEEDED) { kills = 0; if (SKINS[curSkin].hunter) spawnDerpy(); else spawnShip(); said = true; }
-    if (carKills >= CAR_KILLS) { carKills = 0; if (!driving) { spawnCar(); said = true; } }
-    if (!said) flash('Nave ' + kills + '/' + KILLS_NEEDED + ' · Auto ' + carKills + '/' + CAR_KILLS);
+    if (by) mpSendTo(by, { t: 'kill' }); else addKill();
   }
 }
+function updateGhosts(dt) {
+  const now = performance.now();
+  for (const m of monsters) {
+    const k = Math.min(1, dt * 12), ox = m.x, oz = m.z;
+    m.x += (m.tx - m.x) * k; m.y += (m.ty - m.y) * k; m.z += (m.tz - m.z) * k;
+    let dy = m.tyaw - m.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); m.yaw += dy * k;
+    if (Math.hypot(m.x - ox, m.z - oz) > 0.002) m.t += dt * 8;
+    const sw = Math.sin(m.t) * 0.7; m.legL.rotation.x = sw; m.legR.rotation.x = -sw;
+    m.g.position.set(m.x, m.y, m.z); m.g.rotation.y = m.yaw;
+    if (m.flash > 0) m.flash -= dt;
+    const on = Math.sin(now / 70) > 0;
+    m.parts.forEach((p) => p.material.color.setHex(m.burning ? (on ? 0xff7a1a : 0x2a1a10) : m.flash > 0 ? 0xff4040 : m.frozen ? 0xcfeaff : p.userData.c));
+  }
+}
+function applyZombies(list) {
+  const seen = new Set();
+  for (const q of list) {
+    seen.add(q[0]);
+    let m = monsters.find((z) => z.id === q[0]);
+    if (!m) { m = makeMonster(q[1], q[2], q[3]); m.id = q[0]; m.ghost = true; m.yaw = q[4]; monsters.push(m); }
+    m.tx = q[1]; m.ty = q[2]; m.tz = q[3]; m.tyaw = q[4];
+    if (q[5] !== m.hp) { if (q[5] < m.hp) m.flash = 0.2; m.hp = q[5]; drawHearts(m); }
+    m.frozen = q[6]; m.burning = q[7];
+  }
+  for (const m of monsters.slice()) if (m.ghost && !seen.has(m.id)) removeMonster(m);
+}
+function foes() {
+  if (!remotes.size) return monsters;
+  const a = monsters.slice();
+  for (const r of remotes.values()) if (!r.dead) a.push(r);
+  return a;
+}
 function updateMonsters(dt) {
-  if (isNight() && monsters.length < MAX_MONSTERS) { spawnT -= dt; if (spawnT <= 0) { spawnMonster(); spawnT = 1.5; } }
+  if (MP.role === 'guest') { updateGhosts(dt); return; }
+  if (isNight() && monsters.length < MAX_MONSTERS + 2 * remotes.size) { spawnT -= dt; if (spawnT <= 0) { spawnMonster(); spawnT = 1.5; } }
   for (const m of monsters.slice()) {
-    const dx = P.x - m.x, dz = P.z - m.z, dist = Math.hypot(dx, dz);
+    let tg = null, dist = Infinity;
+    for (const q of netPlayers()) { const dd = Math.hypot(q.x - m.x, q.z - m.z); if (dd < dist) { dist = dd; tg = q; } }
+    const dx = tg.x - m.x, dz = tg.z - m.z;
     if (dist > 60) { removeMonster(m); continue; }
     if (m.burn !== undefined) {
       m.burn -= dt;
@@ -774,9 +830,9 @@ function updateMonsters(dt) {
     }
     m.y = ny;
     if (blocked && m.ground && dist > 1.2) m.vy = 8.2;
-    if (!(m.frozen > 0) && active() && deadT <= 0 && dist < 1.25 && Math.abs(m.y - P.y) < 1.6) {
+    if (!(m.frozen > 0) && tg.ok && dist < 1.25 && Math.abs(m.y - tg.y) < 1.6) {
       m.atk -= dt;
-      if (m.atk <= 0) { damagePlayer(1); m.atk = 1.5; }
+      if (m.atk <= 0) { if (tg.id === 'host') damagePlayer(1); else mpSendTo(tg.id, { t: 'dmg', n: 1 }); m.atk = 1.5; }
     } else m.atk = 0.7;
     if (mx || mz) m.t += dt * 8;
     const sw = Math.sin(m.t) * 0.7;
@@ -827,7 +883,7 @@ function usePower() {
     const tb = raycast(eye, d, range);
     const limit = tb ? tb.dist : range;
     let hit = null, hd = Infinity;
-    for (const m of monsters) {
+    for (const m of foes()) {
       const t = rayBox(eye, d, [m.x - 0.55, m.y - 0.1, m.z - 0.55], [m.x + 0.55, m.y + MH + 0.1, m.z + 0.55]);
       if (t !== null && t < limit && t < hd) { hd = t; hit = m; }
     }
@@ -836,7 +892,7 @@ function usePower() {
     shootBeam(from, [eye[0] + d[0] * len, eye[1] + d[1] * len, eye[2] + d[2] * len], curSkin === 'rojo' ? 0x7fe9ff : 0xf4f4f4, curSkin === 'rojo' ? 0.16 : 0.06);
     if (hit) {
       if (curSkin === 'rojo') hitMonster(hit, hit.x - P.x, hit.z - P.z, 2);
-      else { hit.frozen = 4; hit.flash = 0.15; }
+      else freezeMonster(hit);
     }
   } else if (curSkin === 'capitan') {
     shieldT = 4;
@@ -864,13 +920,13 @@ function hunterPower(d) {
   const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
   if (curSkin === 'rumi') {
     slashT = 0.25;
-    for (const m of monsters.slice()) {
+    for (const m of foes()) {
       const dx = m.x - P.x, dz = m.z - P.z, dist = Math.hypot(dx, dz);
       if (dist < 4 && Math.abs(m.y - P.y) < 2.5 && (dx * fx + dz * fz) / (dist || 1) > 0.25) hitMonster(m, dx, dz, 2);
     }
   } else if (curSkin === 'mira') {
     spinT = 0.45;
-    for (const m of monsters.slice()) {
+    for (const m of foes()) {
       const dx = m.x - P.x, dz = m.z - P.z;
       if (Math.hypot(dx, dz) < 3.6 && Math.abs(m.y - P.y) < 2.5) hitMonster(m, dx, dz, 2);
     }
@@ -892,22 +948,22 @@ let derpy = null;
 function makeDerpy() {
   const g = new Group();
   const add = (w, h, d, c, x, y, z, par) => { const m = new Mesh(new BoxGeometry(w, h, d), new MeshBasicMaterial({ color: c })); m.position.set(x, y, z); (par || g).add(m); return m; };
-  add(0.95, 0.8, 1.5, 0xf08a24, 0, 0.9, 0.1);                 // cuerpo
-  [-0.4, -0.05, 0.3, 0.65].forEach((z) => add(0.99, 0.82, 0.1, 0x2a1a10, 0, 0.9, z)); // rayas
-  add(0.8, 0.75, 0.7, 0xf08a24, 0, 1.2, -0.95);               // cabeza
+  add(0.95, 0.8, 1.5, 0x2f6fd6, 0, 0.9, 0.1);                 // cuerpo
+  [-0.4, -0.05, 0.3, 0.65].forEach((z) => add(0.99, 0.82, 0.1, 0x8fe3ff, 0, 0.9, z)); // rayas
+  add(0.8, 0.75, 0.7, 0x2f6fd6, 0, 1.2, -0.95);               // cabeza
   add(0.5, 0.28, 0.12, 0xfff1dc, 0, 1.02, -1.33);             // hocico
   add(0.14, 0.1, 0.06, 0xff6f91, 0, 1.12, -1.4);              // nariz
   add(0.26, 0.26, 0.04, 0xffffff, -0.2, 1.35, -1.31);         // ojos: uno grande y otro chico (bizco)
   add(0.1, 0.1, 0.05, 0x111111, -0.14, 1.32, -1.34);
   add(0.18, 0.18, 0.04, 0xffffff, 0.2, 1.33, -1.31);
   add(0.08, 0.08, 0.05, 0x111111, 0.24, 1.36, -1.34);
-  add(0.22, 0.22, 0.12, 0xf08a24, -0.3, 1.66, -0.9);          // orejas
-  add(0.22, 0.22, 0.12, 0xf08a24, 0.3, 1.66, -0.9);
-  add(0.12, 0.12, 0.7, 0xf08a24, 0, 1.1, 1.05);                // cola
+  add(0.22, 0.22, 0.12, 0x2f6fd6, -0.3, 1.66, -0.9);          // orejas
+  add(0.22, 0.22, 0.12, 0x2f6fd6, 0.3, 1.66, -0.9);
+  add(0.12, 0.12, 0.7, 0x2f6fd6, 0, 1.1, 1.05);                // cola
   const legs = [];
   [[-0.3, -0.45], [0.3, -0.45], [-0.3, 0.65], [0.3, 0.65]].forEach(([x, z]) => {
     const pv = new Group(); pv.position.set(x, 0.55, z); g.add(pv);
-    add(0.26, 0.55, 0.28, 0xf08a24, 0, -0.27, 0, pv);
+    add(0.26, 0.55, 0.28, 0x2f6fd6, 0, -0.27, 0, pv);
     legs.push(pv);
   });
   return { g, legs };
@@ -943,7 +999,7 @@ function updateHunter(dt, now) {
       const st = total / n;
       k.x += k.dx * st; k.y += k.dy * st; k.z += k.dz * st;
       if (get(Math.floor(k.x), Math.floor(k.y), Math.floor(k.z))) { dead = true; break; }
-      for (const m of monsters.slice()) {
+      for (const m of foes()) {
         if (Math.hypot(m.x - k.x, m.z - k.z) < 0.9 && k.y > m.y - 0.5 && k.y < m.y + MH + 0.5) { hitMonster(m, m.x - P.x, m.z - P.z, 1); dead = true; break; }
       }
     }
@@ -1034,7 +1090,7 @@ function updateHammer(dt) {
       if (dist < 1.3) { ham = null; hamM.visible = false; return; }
       ham.x += tx / dist * st; ham.y += ty / dist * st; ham.z += tz / dist * st;
     }
-    for (const m of monsters.slice()) {
+    for (const m of foes()) {
       if (ham.hit.has(m)) continue;
       if (Math.hypot(m.x - ham.x, m.z - ham.z) < 1.0 && ham.y > m.y - 0.8 && ham.y < m.y + MH + 0.8) {
         ham.hit.add(m);
@@ -1142,7 +1198,7 @@ function updateRay(dt) {
   const tb = raycast(eye, d, range);
   const limit = tb ? tb.dist : range;
   let hit = null, hd = Infinity;
-  for (const m of monsters) {
+  for (const m of foes()) {
     const t = rayBox(eye, d, [m.x - 0.55, m.y - 0.1, m.z - 0.55], [m.x + 0.55, m.y + MH + 0.1, m.z + 0.55]);
     if (t !== null && t < limit && t < hd) { hd = t; hit = m; }
   }
@@ -1439,7 +1495,7 @@ function carStep(dt) {
   // atropellar zombis
   if (sp > 4) {
     const now = performance.now();
-    for (const m of monsters.slice()) {
+    for (const m of foes()) {
       if (Math.hypot(m.x - c.x, m.z - c.z) < 1.8 && Math.abs(m.y - c.y) < 2 && !(m.carCd > now)) {
         m.carCd = now + 700;
         hitMonster(m, m.x - c.x, m.z - c.z, 2);
@@ -1872,7 +1928,7 @@ function frame(now) {
   if (!isFinite(P.x + P.y + P.z)) placeAtSpawn();
   else if (!P.fly && !flying && !ifly && !driving && !(thorFlyT > 0) && !rope && collides(P.x, P.y, P.z)) unstick();
   updateWorld(5);
-  if (editsDirty && now - lastWorldSave > 3000) { saveEdits(); lastWorldSave = now; }
+  if (editsDirty && MP.role !== 'guest' && now - lastWorldSave > 3000) { saveEdits(); lastWorldSave = now; }
   let moving = false;
   const n = Math.max(1, Math.ceil(dt / 0.016));
   if (flying) { moving = true; if (active()) for (let i = 0; i < n; i++) flightStep(dt / n); }
@@ -1944,7 +2000,7 @@ function frame(now) {
   hurtEl.style.opacity = String(Math.min(1, hurtT * 1.6));
   let mHit = null, mDist = Infinity;
   if (active()) {
-    for (const m of monsters) {
+    for (const m of foes()) {
       const t = rayBox(eye, d, [m.x - 0.4, m.y, m.z - 0.4], [m.x + 0.4, m.y + MH, m.z + 0.4]);
       if (t !== null && t < HIT_REACH && t < mDist) { mDist = t; mHit = m; }
     }
@@ -2010,7 +2066,7 @@ requestAnimationFrame(frame);
 /* ---------- Multijugador (sala con código, PeerJS) ---------- */
 const MAX_PLAYERS = 4;
 const remotes = new Map();     // id -> jugador remoto
-const MP = { peer: null, role: 'none', code: '', conns: new Map(), status: '', myId: '', teleported: false, sendT: 0, bcastT: 0, timeout: 0 };
+const MP = { home: null, peer: null, role: 'none', code: '', conns: new Map(), status: '', myId: '', teleported: false, sendT: 0, bcastT: 0, timeout: 0 };
 const mpPanel = document.getElementById('mpPanel');
 const mpHud = document.getElementById('mpHud');
 function mpOpts() {
@@ -2022,6 +2078,7 @@ function newRoomCode() {
   let c = ''; for (let i = 0; i < 4; i++) c += A[Math.floor(Math.random() * A.length)];
   return c;
 }
+const vpos = (g) => [+g.position.x.toFixed(2), +g.position.y.toFixed(2), +g.position.z.toFixed(2), +g.rotation.y.toFixed(2)];
 function myNetState() {
   const u = users[current];
   return {
@@ -2029,6 +2086,11 @@ function myNetState() {
     yaw: +yaw.toFixed(3), pitch: +pitch.toFixed(3),
     skin: curSkin, name: (u && u.name) || 'Jugador',
     fl: (ifly || thorFlyT > 0 || flying) ? 1 : 0,
+    ride: (flying || driving) ? 1 : 0,
+    hp,
+    sh: ship ? vpos(ship.g) : 0,
+    cr: car ? vpos(car.g) : 0,
+    dp: derpy && derpy.g.visible ? vpos(derpy.g) : 0,
   };
 }
 /* avatar de otro jugador: mismo modelo cuadrado con la armadura que eligió */
@@ -2080,23 +2142,103 @@ function applyRemote(id, st) {
     const tag = makeTag(st.name + ' · ' + ((SKINS[st.skin] && SKINS[st.skin].short) || ''));
     av.g.add(tag);
     scene.add(av.g);
-    r = { av, skin: st.skin, name: st.name, x: st.x, y: st.y, z: st.z, yaw: st.yaw, tx: st.x, ty: st.y, tz: st.z, tyaw: st.yaw, pitch: 0, fl: 0, walk: 0, seen: 0, speed: 0 };
+    r = { id, isRemote: true, hp: 10, max: 10, dead: false, pvpCd: 0, av, skin: st.skin, name: st.name, x: st.x, y: st.y, z: st.z, yaw: st.yaw, tx: st.x, ty: st.y, tz: st.z, tyaw: st.yaw, pitch: 0, fl: 0, walk: 0, seen: 0, speed: 0 };
     if (old) { r.x = old.x; r.y = old.y; r.z = old.z; r.yaw = old.yaw; }
     remotes.set(id, r);
   }
   r.tx = st.x; r.ty = st.y; r.tz = st.z; r.tyaw = st.yaw; r.pitch = st.pitch; r.fl = st.fl; r.seen = performance.now();
+  r.raw = st; r.ride = st.ride; r.dead = st.hp !== undefined && st.hp <= 0;
 }
 function dropRemote(id) {
   const r = remotes.get(id); if (!r) return;
-  scene.remove(r.av.g); disposeObj(r.av.g); remotes.delete(id);
+  scene.remove(r.av.g); disposeObj(r.av.g);
+  for (const k of ['vShip', 'vCar', 'vDerpy']) if (r[k]) { scene.remove(r[k]); disposeObj(r[k]); }
+  remotes.delete(id);
+}
+const RV = [['sh', 'vShip', () => makeShip()], ['cr', 'vCar', () => makeCar().g], ['dp', 'vDerpy', () => makeDerpy().g]];
+function updateRemoteVehicles(r, k) {
+  for (const [f, key, mk] of RV) {
+    const v = r.raw && r.raw[f];
+    if (!v) { if (r[key]) { scene.remove(r[key]); disposeObj(r[key]); r[key] = null; } continue; }
+    let g = r[key];
+    if (!g) { g = mk(); g.position.set(v[0], v[1], v[2]); g.rotation.y = v[3]; scene.add(g); r[key] = g; }
+    g.position.x += (v[0] - g.position.x) * k; g.position.y += (v[1] - g.position.y) * k; g.position.z += (v[2] - g.position.z) * k;
+    let dy = v[3] - g.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); g.rotation.y += dy * k;
+  }
+}
+/* ---------- red: envío, bloques, combate ---------- */
+function mpSendAll(msg, except) {
+  for (const [id, c] of MP.conns) if (id !== except && c.open) c.send(msg);
+}
+function mpSendTo(id, msg) { const c = MP.conns.get(id); if (c && c.open) c.send(msg); }
+function mpBlock(x, y, z, v) { if (MP.role === 'host' || MP.role === 'guest') mpSendAll({ t: 'b', x, y, z, v }); }
+function mpSendWorld(conn) {
+  let a = [], key = null;
+  const flush = () => { if (a.length) conn.send({ t: 'e', k: key, a }); a = []; };
+  for (const [k, e] of edits) {
+    key = k; a = [];
+    for (const i in e) { a.push(+i, e[i]); if (a.length >= 3000) { flush(); } }
+    flush();
+  }
+  conn.send({ t: 'e', k: null, a: [] });
+}
+function mpWorldReset() {
+  edits.clear(); chunks.clear(); lcx = NaN; lcz = NaN; lc = null;
+  for (const m of chunkMeshes.values()) { scene.remove(m); m.geometry.dispose(); }
+  chunkMeshes.clear(); worldPending = true;
+}
+function mpApplyEdits(key, a) {
+  if (!key) return;
+  const [cx, cz] = key.split(',').map(Number);
+  let e = edits.get(key); if (!e) { e = {}; edits.set(key, e); }
+  const c = chunks.get(key);
+  for (let i = 0; i + 1 < a.length; i += 2) { e[a[i]] = a[i + 1]; if (c) c[a[i]] = a[i + 1]; }
+  if (chunkMeshes.has(key)) rebuild(cx, cz);
+  lcx = NaN;
+}
+function pvpHit(r, dx, dz, dmg) {
+  if (r.pvpCd > performance.now()) return;
+  r.pvpCd = performance.now() + 350; r.flash = 0.2;
+  const msg = { t: 'pv', to: r.id, n: dmg, dx, dz };
+  if (MP.role === 'host') mpSendTo(r.id, msg); else mpSendAll(msg);
+}
+let pvpInv = 0;
+function takePvp(n, dx, dz) {
+  if (performance.now() < pvpInv || deadT > 0) return;
+  pvpInv = performance.now() + 350;
+  const l = Math.hypot(dx, dz) || 1;
+  P.ex += dx / l * 6; P.ez += dz / l * 6;
+  damagePlayer(n);
+}
+function mpHandle(d, from) {
+  const host = MP.role === 'host';
+  if (d.t === 'b') {
+    set(d.x, d.y, d.z, d.v); touchChunks(d.x, d.z);
+    if (host) mpSendAll(d, from);
+  } else if (d.t === 'hz' && host) {
+    const m = monsters.find((z) => z.id === d.id);
+    if (m) hitMonster(m, d.dx, d.dz, d.dmg, from);
+  } else if (d.t === 'fz' && host) {
+    const m = monsters.find((z) => z.id === d.id); if (m) { m.frozen = 4; m.flash = 0.15; }
+  } else if (d.t === 'pv') {
+    if (d.to === 'host' || d.to === MP.myId) takePvp(d.n, d.dx, d.dz);
+    else if (host) mpSendTo(d.to, d);
+  } else if (d.t === 'dmg') damagePlayer(d.n);
+  else if (d.t === 'kill') addKill();
 }
 function mpCleanup() {
+  const wasGuest = MP.role === 'guest';
   for (const c of MP.conns.values()) { try { c.close(); } catch (_) { /* nada */ } }
   MP.conns.clear();
   if (MP.peer) { try { MP.peer.destroy(); } catch (_) { /* nada */ } }
   MP.peer = null; MP.role = 'none'; MP.code = ''; MP.teleported = false;
   clearTimeout(MP.timeout);
   for (const id of [...remotes.keys()]) dropRemote(id);
+  if (wasGuest) {
+    for (const m of monsters.slice()) removeMonster(m);
+    mpWorldReset(); loadEdits(); editsDirty = false;
+    if (MP.home) { P.x = MP.home[0]; P.y = MP.home[1]; P.z = MP.home[2]; P.vx = P.vy = P.vz = 0; MP.home = null; }
+  }
 }
 function mpSetStatus(t) { MP.status = t; mpRender(); }
 function mpHost(tries) {
@@ -2110,8 +2252,9 @@ function mpHost(tries) {
     conn.on('open', () => {
       if (MP.conns.size >= MAX_PLAYERS - 1) { conn.send({ t: 'full' }); setTimeout(() => conn.close(), 400); return; }
       MP.conns.set(conn.peer, conn); mpRender();
+      mpSendWorld(conn);
     });
-    conn.on('data', (d) => { if (d && d.t === 's' && d.s) applyRemote(conn.peer, d.s); });
+    conn.on('data', (d) => { if (!d) return; if (d.t === 's' && d.s) applyRemote(conn.peer, d.s); else mpHandle(d, conn.peer); });
     conn.on('close', () => { MP.conns.delete(conn.peer); dropRemote(conn.peer); mpRender(); });
     conn.on('error', () => { MP.conns.delete(conn.peer); dropRemote(conn.peer); mpRender(); });
   });
@@ -2138,12 +2281,19 @@ function mpJoin(code) {
     conn.on('open', () => {
       clearTimeout(MP.timeout);
       MP.role = 'guest'; MP.conns.set('host', conn);
+      MP.home = [P.x, P.y, P.z];
+      for (const m of monsters.slice()) removeMonster(m);
+      mpWorldReset();
       mpSetStatus('Conectado a la sala ' + code);
     });
     conn.on('data', (d) => {
       if (!d) return;
       if (d.t === 'full') { mpCleanup(); mpSetStatus('La sala está llena (máximo ' + MAX_PLAYERS + ').'); return; }
+      if (d.t === 'e') { mpApplyEdits(d.k, d.a); return; }
+      if (d.t !== 'w') { mpHandle(d, 'host'); return; }
       if (d.t === 'w') {
+        if (d.z) applyZombies(d.z);
+        if (d.dn !== undefined) dayT = d.dn;
         const seen = new Set();
         for (const q of d.p) {
           if (q.id === MP.myId) continue;
@@ -2199,8 +2349,9 @@ function updateMP(dt, now) {
       } else {
         // el anfitrión reparte a cada invitado el estado de todos los demás
         const all = [{ id: 'host', ...myNetState() }];
-        for (const [id, r] of remotes) all.push({ id, x: r.tx, y: r.ty, z: r.tz, yaw: r.tyaw, pitch: r.pitch, skin: r.skin, name: r.name, fl: r.fl });
-        for (const [id, c] of MP.conns) if (c.open) c.send({ t: 'w', p: all.filter((q) => q.id !== id) });
+        for (const [id, r] of remotes) all.push({ id, ...(r.raw || {}) });
+        const z = monsters.map((m) => [m.id, +m.x.toFixed(2), +m.y.toFixed(2), +m.z.toFixed(2), +(m.g.rotation.y).toFixed(2), m.hp, m.frozen > 0 ? 1 : 0, m.burn !== undefined && m.burn <= 0 ? 1 : 0]);
+        for (const [id, c] of MP.conns) if (c.open) c.send({ t: 'w', p: all.filter((q) => q.id !== id), z, dn: +dayT.toFixed(1) });
       }
     }
     if (mpHud.textContent.indexOf(String(1 + remotes.size) + '/') < 0) mpRender();
@@ -2217,6 +2368,9 @@ function updateMP(dt, now) {
     r.speed += (sp - r.speed) * Math.min(1, dt * 8);
     r.walk += dt * Math.min(r.speed, 8) * 2.2;
     const a = r.av;
+    a.g.visible = !r.dead && !r.ride;
+    updateRemoteVehicles(r, k);
+    if (r.flash > 0) r.flash -= dt;
     a.g.position.set(r.x, r.y, r.z);
     a.g.rotation.set(0, r.yaw, 0, 'YXZ');
     if (r.fl) {
@@ -2282,7 +2436,7 @@ function saveCurrent() {
   u.inv = {}; for (const id of HOTBAR) u.inv[id] = inv[id];
   u.hp = hp;
   u.palo = items.palo; u.hasAxe = hasAxe; u.hasPick = hasPick; u.sel = sel;
-  u.px = P.x; u.py = P.y; u.pz = P.z;
+  if (MP.role !== 'guest') { u.px = P.x; u.py = P.y; u.pz = P.z; }
   u.updated = Date.now();
   saveUsers();
   saveEdits();
@@ -2470,4 +2624,4 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
 }
 
 // Útil para pruebas
-window.__game = { get dayT() { return dayT; }, set dayT(v) { dayT = v; }, isNight, DAY_LEN, NIGHT_LEN, MP, remotes, mpHost, mpJoin, mpLeave, get derpy() { return derpy; }, spawnDerpy, get knives() { return knives; }, get car() { return car; }, get driving() { return driving; }, get carKills() { return carKills; }, spawnCar, boardCar, exitCar, carNear, actionPress, setMap, get mapOpen() { return mapOpen; }, get ifly() { return ifly; }, get ironEnergy() { return ironEnergy; }, get rope() { return rope; }, get ham() { return ham; }, get thorFlyT() { return thorFlyT; }, secondaryDown, secondaryUp, get kills() { return kills; }, get ship() { return ship; }, get flying() { return flying; }, get flyT() { return flyT; }, boardShip, shipNear, spawnShip, hitMonster, usePower, applySkin, saveEdits, edits, chunkMeshes, chunks, heightAt, SPAWN, get RD() { return RD; }, get shieldT() { return shieldT; }, get powerCd() { return powerCd; }, placeAtSpawn, unstick, damagePlayer, get hp() { return hp; }, get deadT() { return deadT; }, saveCurrent, get current() { return current; }, get users() { return users; }, switchUser, set, P, monsters, spawnMonster, get held() { return held; }, get hasPick() { return hasPick; }, items, get hasAxe() { return hasAxe; }, breakTime, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, setThird, setView, get viewMode() { return viewMode; }, keys, get target() { return target; }, enterFallback, breakBlock, placeBlock, get: get, inv, setSel: (i) => selectSlot(i) };
+window.__game = { mpBlock, get dayT() { return dayT; }, set dayT(v) { dayT = v; }, isNight, DAY_LEN, NIGHT_LEN, MP, remotes, mpHost, mpJoin, mpLeave, get derpy() { return derpy; }, spawnDerpy, get knives() { return knives; }, get car() { return car; }, get driving() { return driving; }, get carKills() { return carKills; }, spawnCar, boardCar, exitCar, carNear, actionPress, setMap, get mapOpen() { return mapOpen; }, get ifly() { return ifly; }, get ironEnergy() { return ironEnergy; }, get rope() { return rope; }, get ham() { return ham; }, get thorFlyT() { return thorFlyT; }, secondaryDown, secondaryUp, get kills() { return kills; }, get ship() { return ship; }, get flying() { return flying; }, get flyT() { return flyT; }, boardShip, shipNear, spawnShip, hitMonster, usePower, applySkin, saveEdits, edits, chunkMeshes, chunks, heightAt, SPAWN, get RD() { return RD; }, get shieldT() { return shieldT; }, get powerCd() { return powerCd; }, placeAtSpawn, unstick, damagePlayer, get hp() { return hp; }, get deadT() { return deadT; }, saveCurrent, get current() { return current; }, get users() { return users; }, switchUser, set, P, monsters, spawnMonster, get held() { return held; }, get hasPick() { return hasPick; }, items, get hasAxe() { return hasAxe; }, breakTime, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, setThird, setView, get viewMode() { return viewMode; }, keys, get target() { return target; }, enterFallback, breakBlock, placeBlock, get: get, inv, setSel: (i) => selectSlot(i) };
