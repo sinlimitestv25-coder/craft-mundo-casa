@@ -1,0 +1,27 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'app.craftmundocasa'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'app.craftmundocasa'
+        minSdk 21
+        targetSdk 34
+        versionCode (System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger()
+        versionName '1.0'
+    }
+    signingConfigs {
+        release {
+            storeFile file('../craft.keystore')
+            storePassword 'craftmundo'
+            keyAlias 'craft'
+            keyPassword 'craftmundo'
+        }
+    }
+    buildTypes {
+        release {
+            signingConfig signingConfigs.release
+            minifyEnabled false
+        }
+    }
+}
