@@ -34,11 +34,12 @@ const BLOCKS = {
   19: { name: 'Hojas de pino', top: 0x2b6b3d, side: 0x2b6b3d, bottom: 0x2b6b3d },
   20: { name: 'Cactus', top: 0x3f9a4a, side: 0x2f8a3c, bottom: 0x3f9a4a },
   21: { name: 'Fogata', top: 0xff8a1a, side: 0x6b4a2b, bottom: 0x6b4a2b },
+  23: { name: 'Antorcha', top: 0xffc24a, side: 0x7a5230, bottom: 0x7a5230 },
   22: { name: 'Agua', top: 0x4b8be8, side: 0x3a78d4, bottom: 0x2f66b8 },
 };
 const WATER_Y = 10;
 const isSolidId = (b) => b > 0 && (b < 10 || (b >= 16 && b <= 20));
-const PLANT_IDS = new Set([10, 11, 12, 13, 14, 15, 21]);
+const PLANT_IDS = new Set([10, 11, 12, 13, 14, 15, 21, 23]);
 const HOTBAR = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 const _c = new Color();
 for (const id in BLOCKS) {
@@ -252,6 +253,8 @@ function plantMesh(b, x, y, z, pos, col, ind) {
   } else if (b === 15) {
     B(0.34, 0.5, 0.34, 0.66, 0.84, 0.66, [0.86, 0.12, 0.1]);
     B(0.47, 0.84, 0.47, 0.53, 0.96, 0.53, [0.4, 0.26, 0.12]);
+  } else if (b === 23) {
+    B(0.44, 0, 0.44, 0.56, 0.6, 0.56, [0.48, 0.32, 0.18]); B(0.4, 0.6, 0.4, 0.6, 0.78, 0.6, [1, 0.55, 0.1]); B(0.45, 0.78, 0.45, 0.55, 0.9, 0.55, [1, 0.88, 0.3]);
   } else if (b === 21) {
     const w = [0.42, 0.28, 0.15];
     B(0.08, 0, 0.3, 0.92, 0.14, 0.42, w); B(0.08, 0, 0.58, 0.92, 0.14, 0.7, w); B(0.3, 0.14, 0.08, 0.42, 0.26, 0.92, w);
@@ -391,7 +394,26 @@ function makeWeapon(kind) {
   }
   return g;
 }
-const weap3 = {}, handW = {};
+const weap3 = {}, handW = {}, tools3 = {}, toolsH = {};
+function makeSword(bc, ec) {
+  const g = new Group();
+  const add = (w, h, d, c, y) => { const m = new Mesh(new BoxGeometry(w, h, d), new MeshBasicMaterial({ color: c })); m.position.set(0, y, 0); g.add(m); };
+  add(0.07, 0.3, 0.07, 0x7a5230, 0.1); add(0.26, 0.06, 0.1, 0x5a3a1c, 0.27); add(0.07, 0.6, 0.13, bc, 0.6); add(0.03, 0.6, 0.15, ec, 0.6); add(0.05, 0.08, 0.1, ec, 0.94);
+  return g;
+}
+function makeRod() {
+  const g = new Group();
+  const add = (w, h, d, c, y, z, rx) => { const m = new Mesh(new BoxGeometry(w, h, d), new MeshBasicMaterial({ color: c })); m.position.set(0, y, z); if (rx) m.rotation.x = rx; g.add(m); };
+  add(0.05, 0.9, 0.05, 0x8a6236, 0.35, 0, 0); add(0.07, 0.1, 0.07, 0x333333, 0.02, 0, 0); add(0.015, 0.5, 0.015, 0xf2f2f2, 0.85, -0.12, 0.2); add(0.06, 0.06, 0.06, 0xd9342b, 0.6, -0.2, 0);
+  return g;
+}
+function makeTorchItem() {
+  const g = new Group();
+  const add = (w, h, d, c, y) => { const m = new Mesh(new BoxGeometry(w, h, d), new MeshBasicMaterial({ color: c })); m.position.set(0, y, 0); g.add(m); };
+  add(0.08, 0.5, 0.08, 0x7a5230, 0.2); add(0.14, 0.16, 0.14, 0xff8a1a, 0.52); add(0.09, 0.12, 0.09, 0xffe04a, 0.64);
+  return g;
+}
+const TOOL_MESH = { swordW: () => makeSword(0xc69a5b, 0xe6c58a), swordS: () => makeSword(0x8a8d91, 0xdfe3e8), rod: makeRod, torch: makeTorchItem };
 let axe3, handAxe, pick3, handPick, handSleeve, handSkin;
 {
   axe3 = makeAxe();
@@ -405,6 +427,7 @@ let axe3, handAxe, pick3, handPick, handSleeve, handSkin;
   pick3.rotation.x = -1.2;
   armR.add(pick3);
   for (const k of ['rumi', 'mira', 'zoey']) { const w = makeWeapon(k); w.scale.setScalar(0.9); w.position.set(0, -0.72, -0.12); w.rotation.x = -1.2; w.visible = false; armR.add(w); weap3[k] = w; }
+  for (const k in TOOL_MESH) { const w = TOOL_MESH[k](); w.scale.setScalar(0.9); w.position.set(0, -0.72, -0.12); w.rotation.x = -1.2; w.visible = false; armR.add(w); tools3[k] = w; }
 }
 
 /* ---------- Mano en primera persona (se dibuja encima de todo) ---------- */
@@ -424,6 +447,7 @@ const hand = new Group();
   handPick.rotation.set(0.2, 0, 0);
   hand.add(handSleeve, handSkin, handAxe, handPick);
   for (const k of ['rumi', 'mira', 'zoey']) { const w = makeWeapon(k); w.position.set(0, 0.03, -0.62); w.rotation.set(0.2, 0, 0); w.visible = false; hand.add(w); handW[k] = w; }
+  for (const k in TOOL_MESH) { const w = TOOL_MESH[k](); w.position.set(0, 0.03, -0.62); w.rotation.set(0.2, 0, 0); w.visible = false; hand.add(w); toolsH[k] = w; }
 }
 hand.scale.setScalar(0.72);
 handScene.add(hand);
@@ -665,18 +689,26 @@ const inv = {};
 for (const id of HOTBAR) inv[id] = 0;
 // Segundos para romper cada bloque (con la mano / el hacha)
 // Segundos con la mano sola. La madera cuesta mucho: conviene fabricar el hacha.
-const HARD = { 1: 0.7, 2: 0.6, 4: 0.5, 5: 6.0, 6: 0.8, 7: 2.0, 9: 0.6, 10: 0.15, 11: 0.15, 12: 0.15, 13: 0.12, 14: 0.3, 15: 0.2, 16: 6.0, 17: 0.8, 18: 6.0, 19: 0.8, 20: 0.8, 21: 0.3, 22: 99 };
+const HARD = { 1: 0.7, 2: 0.6, 4: 0.5, 5: 6.0, 6: 0.8, 7: 2.0, 9: 0.6, 10: 0.15, 11: 0.15, 12: 0.15, 13: 0.12, 14: 0.3, 15: 0.2, 16: 6.0, 17: 0.8, 18: 6.0, 19: 0.8, 20: 0.8, 21: 0.3, 22: 99, 23: 0.1 };
 const DROP = { 16: 5, 17: 6, 18: 5, 19: 6 };
 // Segundos con el hacha (solo cambia madera, hojas y tablones)
 const AXE_T = { 5: 1.2, 6: 0.25, 7: 0.6, 16: 1.2, 17: 0.25, 18: 1.2, 19: 0.25 };
 // Piedra y ladrillo: SOLO con pico (segundos con pico)
 const PICK_T = { 3: 1.0, 8: 1.0 };
 const needsPick = (id) => PICK_T[id] !== undefined;
-const items = { palo: 0, manzana: 0, bayas: 0, raw: {}, cooked: {} };
+const items = { palo: 0, manzana: 0, bayas: 0, antorcha: 0, raw: {}, cooked: {} };
 let packOpen = false, cook = null;
 let hasAxe = false, hasPick = false, held = 'none';
-const breakTime = (id) => (needsPick(id) ? PICK_T[id] : (hasAxe && AXE_T[id]) || HARD[id]);
-const wantTool = (id) => (needsPick(id) ? (hasPick ? 'pick' : 'none') : (AXE_T[id] && hasAxe ? 'axe' : 'none'));
+let hasSwordW = false, hasSwordS = false, hasRod = false;
+let bar = [];
+const TOOLDEF = { pick: ['\u26cf\ufe0f', 'Pico'], axe: ['\ud83e\ude93', 'Hacha'], swordW: ['\ud83d\udde1\ufe0f', 'Espada de madera'], swordS: ['\u2694\ufe0f', 'Espada de piedra'], rod: ['\ud83c\udfa3', 'Ca\u00f1a de pescar'], torch: ['\ud83d\udd26', 'Antorcha'] };
+const TOOL_KEYS = Object.keys(TOOLDEF);
+const owns = (t) => (t === 'pick' ? hasPick : t === 'axe' ? hasAxe : t === 'swordW' ? hasSwordW : t === 'swordS' ? hasSwordS : t === 'rod' ? hasRod : items.antorcha > 0);
+const selTool = () => { const b = bar[sel]; return b && b.t ? b.t : null; };
+const axeOn = () => hasAxe && (!selTool() || selTool() === 'axe');
+const pickOn = () => hasPick && (!selTool() || selTool() === 'pick');
+const breakTime = (id) => (needsPick(id) ? PICK_T[id] : (axeOn() && AXE_T[id]) || HARD[id]);
+const wantTool = (id) => (needsPick(id) ? (pickOn() ? 'pick' : 'none') : (AXE_T[id] && axeOn() ? 'axe' : 'none'));
 
 function breakBlock() {
   if (!target) return false;
@@ -690,10 +722,15 @@ function breakBlock() {
   const dr = DROP[id] || id;
   if (id === 14) { items.bayas += 2; updateItems(); flash('+2 bayas'); }
   else if (id === 15) { items.manzana++; updateItems(); flash('+1 manzana'); }
+  else if (id === 23) { items.antorcha++; rebuildBar(); updateItems(); }
   else if (inv[dr] !== undefined) { inv[dr]++; updateHotbar(); }
   return true;
 }
 function placeBlock() {
+  const st = selTool();
+  if (st === 'rod') { castRod(); startSwing(); return; }
+  if (st === 'torch') { placeTorch(); return; }
+  if (st) return;
   if (!target) return;
   const [x, y, z] = target.prev;
   const id = HOTBAR[sel];
@@ -923,7 +960,7 @@ function freezeMonster(m) {
   m.frozen = 4;
 }
 function hitMonster(m, dx, dz, dmg, by) {
-  if (dmg === undefined) dmg = curSkin === 'verde' ? 2 : 1;
+  if (dmg === undefined) dmg = (curSkin === 'verde' ? 2 : 1) + (selTool() === 'swordS' ? 2 : selTool() === 'swordW' ? 1 : 0);
   if (m.animal) { hitAnimal(m, dx, dz, dmg); return; }
   if (m.isRemote) { pvpHit(m, dx, dz, dmg); return; }
   if (m.ghost) { m.flash = 0.2; mpSendAll({ t: 'hz', id: m.id, dx, dz, dmg }); return; }
@@ -972,7 +1009,7 @@ function foes() {
 }
 function updateMonsters(dt) {
   if (MP.role === 'guest') { updateGhosts(dt); return; }
-  if (isNight() && monsters.length < MAX_MONSTERS + 2 * remotes.size) { spawnT -= dt; if (spawnT <= 0) { spawnMonster(); spawnT = 1.5; } }
+  if (isNight() && !lightNear() && monsters.length < MAX_MONSTERS + 2 * remotes.size) { spawnT -= dt; if (spawnT <= 0) { spawnMonster(); spawnT = 1.5; } }
   for (const m of monsters.slice()) {
     let tg = null, dist = Infinity;
     for (const q of netPlayers()) { const dd = Math.hypot(q.x - m.x, q.z - m.z); if (dd < dist) { dist = dd; tg = q; } }
@@ -1969,35 +2006,52 @@ function updateCar(dt, now) {
 
 /* ---------- UI ---------- */
 const hotbarEl = document.getElementById('hotbar');
-const slots = HOTBAR.map((id, i) => {
-  const s = document.createElement('div');
-  s.className = 'slot';
-  const sw = document.createElement('div');
-  sw.className = 'sw';
-  const t = '#' + BLOCKS[id].top.toString(16).padStart(6, '0');
-  const sd = '#' + BLOCKS[id].side.toString(16).padStart(6, '0');
-  sw.style.background = `linear-gradient(${t} 0 35%, ${sd} 35% 100%)`;
-  const n = document.createElement('span');
-  n.textContent = i + 1;
-  const cnt = document.createElement('b');
-  cnt.className = 'cnt';
-  s.append(sw, n, cnt);
-  s.addEventListener('mousedown', (e) => { e.stopPropagation(); selectSlot(i); });
-  hotbarEl.appendChild(s);
-  return s;
-});
+let slots = [];
 const nameEl = document.getElementById('bname');
+function rebuildBar() {
+  const prev = bar[sel];
+  bar = HOTBAR.map((id) => ({ b: id })).concat(TOOL_KEYS.filter(owns).map((t) => ({ t })));
+  if (prev) { const j = bar.findIndex((x) => (prev.t ? x.t === prev.t : x.b === prev.b)); sel = j >= 0 ? j : Math.min(sel, bar.length - 1); }
+  hotbarEl.innerHTML = '';
+  slots = bar.map((it, i) => {
+    const s = document.createElement('div');
+    s.className = 'slot' + (it.t ? ' tool' : '');
+    const sw = document.createElement('div');
+    sw.className = 'sw';
+    if (it.t) { sw.textContent = TOOLDEF[it.t][0]; sw.classList.add('em'); }
+    else {
+      const t = '#' + BLOCKS[it.b].top.toString(16).padStart(6, '0');
+      const sd = '#' + BLOCKS[it.b].side.toString(16).padStart(6, '0');
+      sw.style.background = `linear-gradient(${t} 0 35%, ${sd} 35% 100%)`;
+    }
+    const n = document.createElement('span');
+    n.textContent = it.t ? '' : i + 1;
+    const cnt = document.createElement('b');
+    cnt.className = 'cnt';
+    s.append(sw, n, cnt);
+    s.addEventListener('mousedown', (e) => { e.stopPropagation(); selectSlot(i); });
+    hotbarEl.appendChild(s);
+    return s;
+  });
+  slots.forEach((s, j) => s.classList.toggle('on', j === sel));
+  updateHotbar();
+}
 function updateHotbar() {
   slots.forEach((s, j) => {
-    const c = inv[HOTBAR[j]];
+    const it = bar[j];
+    const c = it.t ? (it.t === 'torch' ? items.antorcha : 0) : inv[it.b];
     s.querySelector('.cnt').textContent = c > 0 ? c : '';
-    s.classList.toggle('empty', c <= 0);
+    s.classList.toggle('empty', !it.t && c <= 0);
   });
-  nameEl.textContent = BLOCKS[HOTBAR[sel]].name + ' × ' + inv[HOTBAR[sel]];
+  const it = bar[sel];
+  nameEl.textContent = it.t ? TOOLDEF[it.t][1] + (it.t === 'torch' ? ' \u00d7 ' + items.antorcha : '') : BLOCKS[it.b].name + ' \u00d7 ' + inv[it.b];
 }
 function selectSlot(i) {
-  sel = (i + HOTBAR.length) % HOTBAR.length;
+  const n = bar.length;
+  sel = ((i % n) + n) % n;
   slots.forEach((s, j) => s.classList.toggle('on', j === sel));
+  const st = selTool();
+  if (st) held = st; else if (TOOL_KEYS.includes(held) && held !== 'pick' && held !== 'axe') held = 'none';
   updateHotbar();
 }
 function flash(txt) {
@@ -2010,6 +2064,7 @@ function flashEmpty() {
   clearTimeout(flashEmpty.t);
   flashEmpty.t = setTimeout(updateHotbar, 1600);
 }
+rebuildBar();
 selectSlot(0);
 const itemsEl = document.getElementById('items');
 itemsEl.style.display = 'none';
@@ -2025,8 +2080,12 @@ updateItems();
 
 const RECIPES = [
   { id: 'palos', name: 'Palos \u00d74', needs: [['madera', 2]], give: () => { items.palo += 4; }, done: () => false },
-  { id: 'pico', name: 'Pico (rompe piedra)', needs: [['palo', 2], ['madera', 3]], give: () => { hasPick = true; held = 'pick'; }, done: () => hasPick },
-  { id: 'hacha', name: 'Hacha (tala r\u00e1pido)', needs: [['palo', 2], ['piedra', 3]], give: () => { hasAxe = true; held = 'axe'; }, done: () => hasAxe },
+  { id: 'pico', name: 'Pico (rompe piedra)', needs: [['palo', 2], ['madera', 3]], give: () => { hasPick = true; rebuildBar(); selectSlot(bar.findIndex((x) => x.t === 'pick')); }, done: () => hasPick },
+  { id: 'hacha', name: 'Hacha (tala r\u00e1pido)', needs: [['palo', 2], ['piedra', 3]], give: () => { hasAxe = true; rebuildBar(); selectSlot(bar.findIndex((x) => x.t === 'axe')); }, done: () => hasAxe },
+  { id: 'espadaM', name: 'Espada de madera (+1 de da\u00f1o)', needs: [['palo', 2], ['madera', 2]], give: () => { hasSwordW = true; rebuildBar(); selectSlot(bar.findIndex((x) => x.t === 'swordW')); }, done: () => hasSwordW },
+  { id: 'espadaP', name: 'Espada de piedra (+2 de da\u00f1o)', needs: [['palo', 2], ['piedra', 2]], give: () => { hasSwordS = true; rebuildBar(); selectSlot(bar.findIndex((x) => x.t === 'swordS')); }, done: () => hasSwordS },
+  { id: 'cana', name: 'Ca\u00f1a de pescar (apunta al agua)', needs: [['palo', 3], ['hojas', 2]], give: () => { hasRod = true; rebuildBar(); selectSlot(bar.findIndex((x) => x.t === 'rod')); }, done: () => hasRod },
+  { id: 'antorcha', name: 'Antorcha \u00d74 (ilumina y aleja zombis)', needs: [['palo', 1], ['madera', 1]], give: () => { items.antorcha += 4; rebuildBar(); selectSlot(bar.findIndex((x) => x.t === 'torch')); }, done: () => false },
   { id: 'fogata', name: 'Fogata (se pone delante tuyo)', needs: [['madera', 3], ['palo', 2]], can: () => !!firePos(), hint: 'No hay lugar delante', give: () => { const f = firePos(); set(f[0], f[1], f[2], 21); touchChunks(f[0], f[2]); mpBlock(f[0], f[1], f[2], 21); }, done: () => false },
 ];
 function firePos() {
@@ -2042,9 +2101,53 @@ function nearFire() {
   for (let dx = -4; dx <= 4; dx++) for (let dz = -4; dz <= 4; dz++) for (let dy = -2; dy <= 2; dy++) if (get(px + dx, py + dy, pz + dz) === 21) return true;
   return false;
 }
-const have = (k) => (k === 'madera' ? inv[5] : k === 'piedra' ? inv[3] : items[k]);
-const take = (k, n) => { if (k === 'madera') inv[5] -= n; else if (k === 'piedra') inv[3] -= n; else items[k] -= n; };
-const LABEL = { madera: 'Madera', piedra: 'Piedra', palo: 'Palos' };
+const have = (k) => (k === 'madera' ? inv[5] : k === 'piedra' ? inv[3] : k === 'hojas' ? inv[6] : items[k]);
+const take = (k, n) => { if (k === 'madera') inv[5] -= n; else if (k === 'piedra') inv[3] -= n; else if (k === 'hojas') inv[6] -= n; else items[k] -= n; };
+const LABEL = { madera: 'Madera', piedra: 'Piedra', palo: 'Palos', hojas: 'Hojas' };
+function placeTorch() {
+  if (!(items.antorcha > 0) || !target) return;
+  const [x, y, z] = target.prev;
+  const gb = get(x, y, z);
+  if (y < 1 || y >= H || (gb && !(gb >= 10 && gb <= 15)) || !solid(x, y - 1, z)) { flash('La antorcha va sobre el suelo'); return; }
+  set(x, y, z, 23); touchChunks(x, z); mpBlock(x, y, z, 23);
+  items.antorcha--; startSwing();
+  if (items.antorcha <= 0) { rebuildBar(); selectSlot(0); } else updateHotbar();
+  updateItems(); saveCurrent();
+}
+let lightC = { t: 0, v: false };
+function lightNear() {
+  const nowT = performance.now();
+  if (nowT - lightC.t < 500) return lightC.v;
+  lightC.t = nowT; lightC.v = false;
+  const px = Math.floor(P.x), py = Math.floor(P.y), pz = Math.floor(P.z);
+  for (let dx = -7; dx <= 7 && !lightC.v; dx++) for (let dz = -7; dz <= 7 && !lightC.v; dz++) for (let dy = -3; dy <= 3; dy++) { const b = get(px + dx, py + dy, pz + dz); if (b === 21 || b === 23) { lightC.v = true; break; } }
+  return lightC.v;
+}
+/* ---------- Ca\u00f1a de pescar ---------- */
+let fish = null;
+const bobber = new Mesh(new BoxGeometry(0.18, 0.18, 0.18), new MeshBasicMaterial({ color: 0xd9342b }));
+bobber.visible = false; scene.add(bobber);
+function castRod() {
+  if (fish) { fish = null; bobber.visible = false; flash('Recogiste la l\u00ednea'); return; }
+  const o = camera.position, d = lookDir();
+  for (let t = 0.5; t < 7; t += 0.25) {
+    const x = Math.floor(o.x + d[0] * t), y = Math.floor(o.y + d[1] * t), z = Math.floor(o.z + d[2] * t);
+    if (isSolidId(get(x, y, z))) break;
+    if (get(x, y, z) === 22) { fish = { x: x + 0.5, y: y + 0.85, z: z + 0.5, t: 0, wait: 3 + Math.random() * 4, bite: 0, px: P.x, pz: P.z }; bobber.position.set(fish.x, fish.y, fish.z); bobber.visible = true; flash('\ud83c\udfa3 Esperando que pique\u2026'); return; }
+  }
+  flash('Apunta al agua (hasta 7 bloques)');
+}
+function updateFish(dt) {
+  if (!fish) return;
+  if (selTool() !== 'rod' || Math.hypot(P.x - fish.px, P.z - fish.pz) > 9 || !active()) { fish = null; bobber.visible = false; return; }
+  fish.t += dt;
+  bobber.position.y = fish.y + (fish.bite ? Math.sin(fish.t * 30) * 0.08 - 0.12 : Math.sin(fish.t * 3) * 0.03);
+  if (!fish.bite && fish.t >= fish.wait) { fish.bite = 1; flash('\u00a1Pic\u00f3!'); }
+  else if (fish.bite && fish.t >= fish.wait + 0.9) {
+    items.raw.pez = (items.raw.pez || 0) + 1; flash('\ud83d\udc1f \u00a1Pescaste un pez!');
+    fish = null; bobber.visible = false; updateItems(); saveCurrent();
+  }
+}
 const craftList = document.getElementById('craftlist');
 function renderCraft() {
   craftList.innerHTML = '';
@@ -2125,7 +2228,7 @@ function renderPack() {
   if (!any) { const e = document.createElement('div'); e.className = 'psec'; e.textContent = 'No tienes comida. Caza animales y junta frutas.'; packList.appendChild(e); }
   head('Objetos');
   const o = document.createElement('div'); o.className = 'pobj';
-  o.textContent = 'Palos: ' + items.palo + ' · ' + (hasPick ? 'Pico ✔' : 'Sin pico') + ' · ' + (hasAxe ? 'Hacha ✔' : 'Sin hacha');
+  o.textContent = 'Palos: ' + items.palo + ' · Antorchas: ' + items.antorcha;
   packList.appendChild(o);
 }
 let packTab = 'inv';
@@ -2146,7 +2249,8 @@ function renderInv() {
   const tool = (ic, name, ok) => { const d = document.createElement('div'); d.className = 'tool' + (ok ? ' ok' : ''); d.textContent = ic + ' ' + name + (ok ? '' : ' (no)'); o.appendChild(d); };
   const cnt = (ic, name, n) => { const d = document.createElement('div'); d.className = 'tool' + (n > 0 ? ' ok' : ''); d.textContent = ic + ' ' + name + ' ×' + n; o.appendChild(d); };
   cnt('🪵', 'Palos', items.palo);
-  tool('⛏️', 'Pico', hasPick); tool('🪓', 'Hacha', hasAxe);
+  for (const k of TOOL_KEYS) if (owns(k)) { const d = document.createElement('button'); d.className = 'tool ok pick' + (selTool() === k ? ' on' : ''); d.textContent = TOOLDEF[k][0] + ' ' + TOOLDEF[k][1] + (k === 'torch' ? ' \u00d7' + items.antorcha : ''); d.addEventListener('click', () => { selectSlot(bar.findIndex((x) => x.t === k)); renderInv(); }); o.appendChild(d); }
+  if (!TOOL_KEYS.some(owns)) tool('🔨', 'Sin herramientas: f\u00e1bricalas en Construir', false);
   cnt('🍎', 'Manzanas', items.manzana); cnt('🫐', 'Bayas', items.bayas);
   cnt('🥩', 'Carne cruda', sumObj(items.raw)); cnt('🍖', 'Carne cocida', sumObj(items.cooked));
 }
@@ -2661,10 +2765,15 @@ function frame(now) {
   wfxEl.style.opacity = get(Math.floor(cpp.x), Math.floor(cpp.y), Math.floor(cpp.z)) === 22 ? '1' : '0';
 
   // Herramienta en mano segun el bloque apuntado
-  if (target && !mHit) { const w = wantTool(get(target.pos[0], target.pos[1], target.pos[2])); if (w !== 'none') held = w; }
+  const stl = selTool();
+  if (stl) held = stl;
+  else if (target && !mHit) { const w = wantTool(get(target.pos[0], target.pos[1], target.pos[2])); if (w !== 'none') held = w; }
   handAxe.visible = axe3.visible = hasAxe && held === 'axe';
   handPick.visible = pick3.visible = hasPick && held === 'pick';
-  for (const k in weap3) weap3[k].visible = handW[k].visible = curSkin === k && !handAxe.visible && !handPick.visible;
+  let anyTool = handAxe.visible || handPick.visible;
+  for (const k in tools3) { const v = owns(k) && held === k; tools3[k].visible = toolsH[k].visible = v; if (v) anyTool = true; }
+  for (const k in weap3) weap3[k].visible = handW[k].visible = curSkin === k && !anyTool;
+  updateFish(dt);
 
   // Romper manteniendo el clic
   let progress = 0;
@@ -2672,8 +2781,8 @@ function frame(now) {
     const key = target.pos.join(',');
     if (key !== mineKey) { mineKey = key; mineT = 0; }
     const id = get(target.pos[0], target.pos[1], target.pos[2]);
-    if (needsPick(id) && !hasPick) {
-      flash('Necesitas un pico para romper ' + BLOCKS[id].name);
+    if (needsPick(id) && !pickOn()) {
+      flash(hasPick ? 'Elige el pico en la barra para romper ' + BLOCKS[id].name : 'Necesitas un pico para romper ' + BLOCKS[id].name);
       mineT = 0;
     } else {
       mineT += dt;
@@ -3070,8 +3179,10 @@ function applyProfile(u) {
   for (const k in MEAT) { items.raw[k] = num(u.raw && u.raw[k]); items.cooked[k] = num(u.cooked && u.cooked[k]); }
   items.raw.carne += num(u.cruda); items.cooked.carne += num(u.cocida); cook = null;
   food = u.food === undefined ? MAX_FOOD : Math.max(0, Math.min(MAX_FOOD, Number(u.food) || 0)); foodShown = -1; renderFood();
-  hasAxe = !!u.hasAxe; hasPick = !!u.hasPick;
+  hasAxe = !!u.hasAxe; hasPick = !!u.hasPick; hasSwordW = !!u.hasSwordW; hasSwordS = !!u.hasSwordS; hasRod = !!u.hasRod; items.antorcha = num(u.antorcha);
   held = hasPick ? 'pick' : hasAxe ? 'axe' : 'none';
+  fish = null; bobber.visible = false;
+  rebuildBar();
   applySkin(SKINS[u.skin] ? u.skin : SKIN_KEYS[0]);
   hp = num(u.hp) > 0 ? Math.min(MAX_HP, num(u.hp)) : MAX_HP;
   regenT = 0; deadT = 0; invuln = 1; deadEl.style.display = 'none';
@@ -3080,14 +3191,14 @@ function applyProfile(u) {
   worldPending = true;
   updateHearts();
   updateItems();
-  selectSlot(num(u.sel) % HOTBAR.length);
+  selectSlot(num(u.sel));
 }
 function saveCurrent() {
   if (current < 0 || !users[current]) return;
   const u = users[current];
   u.inv = {}; for (const id of HOTBAR) u.inv[id] = inv[id];
   u.hp = hp;
-  u.palo = items.palo; u.raw = items.raw; u.cooked = items.cooked; u.manzana = items.manzana; u.bayas = items.bayas; u.food = +food.toFixed(2); u.hasAxe = hasAxe; u.hasPick = hasPick; u.sel = sel;
+  u.palo = items.palo; u.raw = items.raw; u.cooked = items.cooked; u.manzana = items.manzana; u.bayas = items.bayas; u.food = +food.toFixed(2); u.hasAxe = hasAxe; u.hasPick = hasPick; u.hasSwordW = hasSwordW; u.hasSwordS = hasSwordS; u.hasRod = hasRod; u.antorcha = items.antorcha; u.sel = sel;
   if (MP.role !== 'guest') { u.px = P.x; u.py = P.y; u.pz = P.z; }
   u.updated = Date.now();
   saveUsers();
@@ -3276,4 +3387,4 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
 }
 
 // Útil para pruebas
-window.__game = { TV, setTv, padContainer, pickups, setPack, renderPack, eatItem, startCook, get cook() { return cook; }, animals, makeAnimal, spawnAnimal, eat, get food() { return food; }, set food(v) { food = v; }, firePos, nearFire, mpBlock, get dayT() { return dayT; }, set dayT(v) { dayT = v; }, isNight, DAY_LEN, NIGHT_LEN, MP, remotes, mpHost, mpJoin, mpLeave, get derpy() { return derpy; }, spawnDerpy, get knives() { return knives; }, get car() { return car; }, get driving() { return driving; }, get carKills() { return carKills; }, spawnCar, boardCar, exitCar, carNear, actionPress, setMap, get mapOpen() { return mapOpen; }, get ifly() { return ifly; }, get ironEnergy() { return ironEnergy; }, get rope() { return rope; }, get ham() { return ham; }, get thorFlyT() { return thorFlyT; }, secondaryDown, secondaryUp, get kills() { return kills; }, get ship() { return ship; }, get flying() { return flying; }, get flyT() { return flyT; }, boardShip, shipNear, spawnShip, hitMonster, usePower, applySkin, saveEdits, edits, chunkMeshes, chunks, heightAt, SPAWN, get RD() { return RD; }, get shieldT() { return shieldT; }, get powerCd() { return powerCd; }, placeAtSpawn, unstick, damagePlayer, get hp() { return hp; }, get deadT() { return deadT; }, saveCurrent, get current() { return current; }, get users() { return users; }, switchUser, set, P, monsters, spawnMonster, get held() { return held; }, get hasPick() { return hasPick; }, items, get hasAxe() { return hasAxe; }, breakTime, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, setThird, setView, get viewMode() { return viewMode; }, keys, get target() { return target; }, enterFallback, breakBlock, placeBlock, get: get, inv, setSel: (i) => selectSlot(i) };
+window.__game = { rebuildBar, get bar() { return bar; }, get fish() { return fish; }, castRod, placeTorch, lightNear, selTool, TV, setTv, padContainer, pickups, setPack, renderPack, eatItem, startCook, get cook() { return cook; }, animals, makeAnimal, spawnAnimal, eat, get food() { return food; }, set food(v) { food = v; }, firePos, nearFire, mpBlock, get dayT() { return dayT; }, set dayT(v) { dayT = v; }, isNight, DAY_LEN, NIGHT_LEN, MP, remotes, mpHost, mpJoin, mpLeave, get derpy() { return derpy; }, spawnDerpy, get knives() { return knives; }, get car() { return car; }, get driving() { return driving; }, get carKills() { return carKills; }, spawnCar, boardCar, exitCar, carNear, actionPress, setMap, get mapOpen() { return mapOpen; }, get ifly() { return ifly; }, get ironEnergy() { return ironEnergy; }, get rope() { return rope; }, get ham() { return ham; }, get thorFlyT() { return thorFlyT; }, secondaryDown, secondaryUp, get kills() { return kills; }, get ship() { return ship; }, get flying() { return flying; }, get flyT() { return flyT; }, boardShip, shipNear, spawnShip, hitMonster, usePower, applySkin, saveEdits, edits, chunkMeshes, chunks, heightAt, SPAWN, get RD() { return RD; }, get shieldT() { return shieldT; }, get powerCd() { return powerCd; }, placeAtSpawn, unstick, damagePlayer, get hp() { return hp; }, get deadT() { return deadT; }, saveCurrent, get current() { return current; }, get users() { return users; }, switchUser, set, P, monsters, spawnMonster, get held() { return held; }, get hasPick() { return hasPick; }, items, get hasAxe() { return hasAxe; }, breakTime, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, setThird, setView, get viewMode() { return viewMode; }, keys, get target() { return target; }, enterFallback, breakBlock, placeBlock, get: get, inv, setSel: (i) => selectSlot(i) };
