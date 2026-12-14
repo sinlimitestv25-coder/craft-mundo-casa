@@ -2277,7 +2277,7 @@ document.addEventListener('pointerlockchange', () => {
   overlay.style.display = (locked || fallback || menuOpen) ? 'none' : 'flex';
 });
 document.addEventListener('pointerlockerror', enterFallback);
-overlay.addEventListener('click', () => { if (touchMode) { goFullscreen(); enterFallback(); } else lockPointer(); });
+overlay.addEventListener('click', () => { if (touchMode || TV.on) { goFullscreen(); enterFallback(); } else lockPointer(); });
 const active = () => (locked || fallback) && !menuOpen;
 
 document.addEventListener('mousemove', (e) => {
@@ -2333,6 +2333,140 @@ function initTouch() {
   pad.addEventListener('pointercancel', endLook);
 }
 if (touchMode) initTouch();
+/* ---------- Control de consola (PlayStation / Xbox por Bluetooth) y modo tele ---------- */
+const TV = { on: false, prev: [], k: {}, mining: false, q: false, rep: 0, focus: null, dirPrev: '' };
+function setTv(on) {
+  if (TV.on === on) return;
+  TV.on = on;
+  document.body.classList.toggle('tv', on);
+  document.body.classList.toggle('pad', on);
+  if (on) document.body.classList.remove('touch');
+  const go = document.querySelector('#overlay .go'); if (go) go.textContent = on ? 'Aprieta \u2715 para jugar' : 'Clic para jugar';
+}
+if (/(^|[#&])tv\b/.test(location.hash)) setTv(true);
+addEventListener('gamepadconnected', () => setTv(true));
+const getPad = () => {
+  const l = navigator.getGamepads ? navigator.getGamepads() : [];
+  for (const g of l) if (g && g.connected) return g;
+  return null;
+};
+function padKey(code, v) { if (TV.k[code] !== v) { TV.k[code] = v; keys[code] = v; } }
+function padReleaseAll() {
+  for (const c in TV.k) if (TV.k[c]) { TV.k[c] = false; keys[c] = false; }
+  if (TV.mining) { TV.mining = false; mining = false; }
+  if (TV.q) { TV.q = false; secondaryUp(); }
+}
+function padContainer() {
+  const shown = (el) => el && getComputedStyle(el).display !== 'none';
+  if (shown(profilesEl)) return profilesEl;
+  if (shown(mpPanel)) return mpPanel;
+  if (packOpen) return packEl;
+  if (mapOpen) return mapEl;
+  if (shown(overlay) && !(locked || fallback)) return overlay;
+  return null;
+}
+function padCandidates(c) {
+  const out = [];
+  c.querySelectorAll('button:not(:disabled), .ucard, input').forEach((e) => {
+    const r = e.getBoundingClientRect();
+    if (r.width < 4 || r.height < 4 || getComputedStyle(e).visibility === 'hidden') return;
+    out.push(e);
+  });
+  return out;
+}
+function padFocusMove(c, dir) {
+  const list = padCandidates(c);
+  if (!list.length) return;
+  let cur = TV.focus && list.includes(TV.focus) ? TV.focus : null;
+  if (!cur) { cur = list.slice().sort((a, b) => { const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect(); return (ra.top - rb.top) || (ra.left - rb.left); })[0]; }
+  else if (dir) {
+    const rc = cur.getBoundingClientRect(), cx = rc.left + rc.width / 2, cy = rc.top + rc.height / 2;
+    let best = null, bs = Infinity;
+    for (const e of list) {
+      if (e === cur) continue;
+      const r = e.getBoundingClientRect(), dx = r.left + r.width / 2 - cx, dy = r.top + r.height / 2 - cy;
+      const main = dir === 'r' ? dx : dir === 'l' ? -dx : dir === 'd' ? dy : -dy;
+      const cross = (dir === 'r' || dir === 'l') ? Math.abs(dy) : Math.abs(dx);
+      if (main < 6) continue;
+      const sc = main + cross * 2.2;
+      if (sc < bs) { bs = sc; best = e; }
+    }
+    if (best) cur = best;
+  }
+  if (TV.focus && TV.focus !== cur) TV.focus.classList.remove('padfocus');
+  TV.focus = cur; cur.classList.add('padfocus');
+  try { cur.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (_) { /* nada */ }
+}
+function padActivate() {
+  const e = TV.focus;
+  if (!e || !document.body.contains(e)) return;
+  if (e.tagName === 'INPUT') { e.focus(); return; }
+  e.click();
+}
+function updatePad(dt) {
+  const g = getPad();
+  if (!g) { if (TV.on) padReleaseAll(); return; }
+  if (!TV.on) setTv(true);
+  const b = (i) => !!(g.buttons[i] && g.buttons[i].pressed);
+  const edge = (i) => b(i) && !TV.prev[i];
+  const rel = (i) => !b(i) && TV.prev[i];
+  const dz = (v) => (Math.abs(v) < 0.2 ? 0 : v);
+  const lx = dz(g.axes[0] || 0), ly = dz(g.axes[1] || 0), rx = dz(g.axes[2] || 0), ry = dz(g.axes[3] || 0);
+  const cont = padContainer();
+  if (cont) {
+    // menús: cruceta o palanca izquierda mueven el foco; X (cruz) acepta; O (círculo) vuelve
+    padReleaseAll();
+    let dir = b(12) ? 'u' : b(13) ? 'd' : b(14) ? 'l' : b(15) ? 'r' : ly < -0.6 ? 'u' : ly > 0.6 ? 'd' : lx < -0.6 ? 'l' : lx > 0.6 ? 'r' : '';
+    TV.rep -= dt;
+    if (dir && (dir !== TV.dirPrev || TV.rep <= 0)) { padFocusMove(cont, dir); TV.rep = dir !== TV.dirPrev ? 0.35 : 0.14; }
+    if (!dir) TV.rep = 0;
+    TV.dirPrev = dir;
+    if (cont !== overlay && (!TV.focus || !cont.contains(TV.focus))) padFocusMove(cont, '');
+    if (cont === overlay) {
+      // pausa / inicio: X o Options empiezan a jugar; con la cruceta se puede elegir un botón (cambiar usuario, multijugador)
+      if (edge(0)) { if (TV.focus && cont.contains(TV.focus)) padActivate(); else overlay.click(); }
+      else if (edge(9)) overlay.click();
+      if (edge(1) && TV.focus) { TV.focus.classList.remove('padfocus'); TV.focus = null; }
+    } else if (edge(0)) padActivate();
+    if (cont === packEl) {
+      const tabs = ['inv', 'craft', 'food'];
+      if (edge(4)) { packTab = tabs[(tabs.indexOf(packTab) + 2) % 3]; renderTab(); TV.focus = null; }
+      if (edge(5)) { packTab = tabs[(tabs.indexOf(packTab) + 1) % 3]; renderTab(); TV.focus = null; }
+    }
+    if (cont !== overlay && (edge(1) || edge(9))) {
+      if (cont === packEl) setPack(false);
+      else if (cont === mapEl) setMap(false);
+      else if (cont === mpPanel) document.getElementById('mpClose').click();
+    }
+  } else {
+    TV.dirPrev = ''; TV.rep = 0;
+    if (TV.focus) { TV.focus.classList.remove('padfocus'); TV.focus = null; }
+    if (active()) {
+      padKey('KeyW', ly < -0.3); padKey('KeyS', ly > 0.3); padKey('KeyA', lx < -0.3); padKey('KeyD', lx > 0.3);
+      padKey('Space', b(0)); padKey('ControlLeft', b(10));
+      const cv = (v) => v * Math.abs(v);
+      yaw -= cv(rx) * 3.2 * dt;
+      pitch = Math.max(-1.55, Math.min(1.55, pitch - cv(ry) * 2.4 * dt));
+      if (b(7) && !TV.mining) { TV.mining = true; mining = true; clickPending = true; startSwing(); }
+      if (!b(7) && TV.mining) { TV.mining = false; mining = false; }
+      if (edge(6)) placeBlock();
+      if (edge(2)) { if (!actionPress()) usePower(); }
+      if (b(3) && !TV.q) { TV.q = true; secondaryDown(); }
+      if (!b(3) && TV.q) { TV.q = false; secondaryUp(); }
+      if (edge(1)) eat();
+      if (edge(4)) selectSlot(sel - 1);
+      if (edge(5)) selectSlot(sel + 1);
+      if (edge(11)) cycleView();
+      if (edge(9)) pauseGame();
+      if (edge(12)) setPack(true, 'inv');
+      if (edge(14)) setPack(true, 'craft');
+      if (edge(13)) setPack(true, 'food');
+      if (edge(15)) setMap(true);
+    } else padReleaseAll();
+  }
+  for (let i = 0; i < g.buttons.length; i++) TV.prev[i] = b(i);
+  void rel;
+}
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('wheel', (e) => { if (active()) selectSlot(sel + (e.deltaY > 0 ? 1 : -1)); }, { passive: true });
 addEventListener('keydown', (e) => {
@@ -2432,6 +2566,7 @@ function frame(now) {
   if (deadT > 0) { for (const k in keys) keys[k] = false; }
   if (!isFinite(P.x + P.y + P.z)) placeAtSpawn();
   else if (!P.fly && !flying && !ifly && !driving && !(thorFlyT > 0) && !rope && collides(P.x, P.y, P.z)) unstick();
+  updatePad(dt);
   updateWorld(5);
   if (editsDirty && MP.role !== 'guest' && now - lastWorldSave > 3000) { saveEdits(); lastWorldSave = now; }
   let moving = false;
@@ -3141,4 +3276,4 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
 }
 
 // Útil para pruebas
-window.__game = { pickups, setPack, renderPack, eatItem, startCook, get cook() { return cook; }, animals, makeAnimal, spawnAnimal, eat, get food() { return food; }, set food(v) { food = v; }, firePos, nearFire, mpBlock, get dayT() { return dayT; }, set dayT(v) { dayT = v; }, isNight, DAY_LEN, NIGHT_LEN, MP, remotes, mpHost, mpJoin, mpLeave, get derpy() { return derpy; }, spawnDerpy, get knives() { return knives; }, get car() { return car; }, get driving() { return driving; }, get carKills() { return carKills; }, spawnCar, boardCar, exitCar, carNear, actionPress, setMap, get mapOpen() { return mapOpen; }, get ifly() { return ifly; }, get ironEnergy() { return ironEnergy; }, get rope() { return rope; }, get ham() { return ham; }, get thorFlyT() { return thorFlyT; }, secondaryDown, secondaryUp, get kills() { return kills; }, get ship() { return ship; }, get flying() { return flying; }, get flyT() { return flyT; }, boardShip, shipNear, spawnShip, hitMonster, usePower, applySkin, saveEdits, edits, chunkMeshes, chunks, heightAt, SPAWN, get RD() { return RD; }, get shieldT() { return shieldT; }, get powerCd() { return powerCd; }, placeAtSpawn, unstick, damagePlayer, get hp() { return hp; }, get deadT() { return deadT; }, saveCurrent, get current() { return current; }, get users() { return users; }, switchUser, set, P, monsters, spawnMonster, get held() { return held; }, get hasPick() { return hasPick; }, items, get hasAxe() { return hasAxe; }, breakTime, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, setThird, setView, get viewMode() { return viewMode; }, keys, get target() { return target; }, enterFallback, breakBlock, placeBlock, get: get, inv, setSel: (i) => selectSlot(i) };
+window.__game = { TV, setTv, padContainer, pickups, setPack, renderPack, eatItem, startCook, get cook() { return cook; }, animals, makeAnimal, spawnAnimal, eat, get food() { return food; }, set food(v) { food = v; }, firePos, nearFire, mpBlock, get dayT() { return dayT; }, set dayT(v) { dayT = v; }, isNight, DAY_LEN, NIGHT_LEN, MP, remotes, mpHost, mpJoin, mpLeave, get derpy() { return derpy; }, spawnDerpy, get knives() { return knives; }, get car() { return car; }, get driving() { return driving; }, get carKills() { return carKills; }, spawnCar, boardCar, exitCar, carNear, actionPress, setMap, get mapOpen() { return mapOpen; }, get ifly() { return ifly; }, get ironEnergy() { return ironEnergy; }, get rope() { return rope; }, get ham() { return ham; }, get thorFlyT() { return thorFlyT; }, secondaryDown, secondaryUp, get kills() { return kills; }, get ship() { return ship; }, get flying() { return flying; }, get flyT() { return flyT; }, boardShip, shipNear, spawnShip, hitMonster, usePower, applySkin, saveEdits, edits, chunkMeshes, chunks, heightAt, SPAWN, get RD() { return RD; }, get shieldT() { return shieldT; }, get powerCd() { return powerCd; }, placeAtSpawn, unstick, damagePlayer, get hp() { return hp; }, get deadT() { return deadT; }, saveCurrent, get current() { return current; }, get users() { return users; }, switchUser, set, P, monsters, spawnMonster, get held() { return held; }, get hasPick() { return hasPick; }, items, get hasAxe() { return hasAxe; }, breakTime, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, setThird, setView, get viewMode() { return viewMode; }, keys, get target() { return target; }, enterFallback, breakBlock, placeBlock, get: get, inv, setSel: (i) => selectSlot(i) };

@@ -132,6 +132,31 @@
   body.touch #bPack .t{display:none}
   body.touch #bPack{padding:4px 8px;font-size:16px;border-width:1px;border-radius:7px;line-height:1.2;right:calc(146px + env(safe-area-inset-right))}
   body.fb:not(.touch) #daynight{right:400px}
+  .padhelp{display:none}
+  body.pad table.padhelp{display:table;margin:8px auto;font-size:14px;border-collapse:collapse}
+  body.pad p.padhelp{display:block}
+  table.padhelp td{padding:3px 10px;border-bottom:1px solid rgba(255,255,255,.12)}
+  table.padhelp td:nth-child(odd){color:#ffd666;font-weight:700;text-align:right}
+  body.pad .keys,body.pad .only-touch{display:none!important}
+  body.pad #touch{display:none!important}
+  .padfocus{outline:4px solid #ffd666!important;outline-offset:2px;box-shadow:0 0 18px #ffd666!important}
+  body.tv #bMap,body.tv #bView,body.tv #bMenu,body.tv #bPack,body.tv #bFull,body.tv #fb,body.tv #bEat{display:none!important}
+  body.tv #hud{font-size:20px;top:14px;left:16px}
+  body.tv #daynight{width:64px;height:64px;top:14px;right:18px}
+  body.tv #daynight b{font-size:32px;width:40px;height:40px}
+  body.tv .slot{width:62px;height:62px}
+  body.tv #hotbar{bottom:22px;gap:6px;padding:6px}
+  body.tv #bname{font-size:22px;bottom:104px}
+  body.tv #hearts{font-size:32px;bottom:138px}
+  body.tv #hunger{font-size:26px;bottom:178px}
+  body.tv #power,body.tv #power2{transform:scale(1.25);transform-origin:right bottom}
+  body.tv #power{bottom:24px;right:28px}
+  body.tv #power2{bottom:100px;right:28px}
+  body.tv #mpHud{font-size:18px;top:60px;left:16px}
+  body.tv #pack .box{width:720px;font-size:120%}
+  body.tv #pack .rec button,body.tv #ptabs button{font-size:17px;padding:10px 14px}
+  body.tv #flyhud{font-size:20px;top:20px}
+  body.tv #cross{transform:translate(-50%,-50%) scale(1.4)}
   #bMap b,#bView b,#bMenu b{font-weight:400}
   body.touch #bMap .t,body.touch #bView .t,body.touch #bMenu .t{display:none}
   body.touch #bMenu,body.touch #bView,body.touch #bMap{padding:4px 8px;font-size:16px;border-width:1px;border-radius:7px;line-height:1.2}
@@ -278,6 +303,17 @@
   <p id="hello" class="hello"></p>
   <p>Empiezas con la mano: tierra, arena, pasto y madera se rompen igual. La piedra pide un pico.</p>
   <p class="only-touch">Flechas: moverte · Arrastra el dedo: mirar · Romper: mantén apretado · Colocar: toca · Barra de arriba: elegir bloque</p>
+  <table class="padhelp">
+    <tr><td>Palanca izq.</td><td>Moverse</td><td>Palanca der.</td><td>Mirar</td></tr>
+    <tr><td>✕</td><td>Saltar</td><td>○</td><td>Comer</td></tr>
+    <tr><td>□</td><td>Poder / subir al vehículo</td><td>△</td><td>2º poder</td></tr>
+    <tr><td>R2</td><td>Romper / pegar</td><td>L2</td><td>Poner bloque</td></tr>
+    <tr><td>L1 / R1</td><td>Elegir bloque</td><td>L3</td><td>Correr (apretar)</td></tr>
+    <tr><td>R3</td><td>Cambiar vista</td><td>Options</td><td>Pausa</td></tr>
+    <tr><td>✚ Arriba</td><td>Inventario</td><td>✚ Izq.</td><td>Construir</td></tr>
+    <tr><td>✚ Abajo</td><td>Comida</td><td>✚ Der.</td><td>Mapa</td></tr>
+  </table>
+  <p class="padhelp">En los menús: ✚ o palanca para mover, ✕ aceptar, ○ volver, L1/R1 cambiar pestaña.</p>
   <table class="keys">
     <tr><td>W A S D</td><td>Moverse</td></tr>
     <tr><td>Mouse</td><td>Mirar</td></tr>
