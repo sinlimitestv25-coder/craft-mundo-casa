@@ -2484,6 +2484,7 @@ function padReleaseAll() {
 }
 function padContainer() {
   const shown = (el) => el && getComputedStyle(el).display !== 'none';
+  if (shown(oskEl)) return oskEl;
   if (shown(profilesEl)) return profilesEl;
   if (shown(mpPanel)) return mpPanel;
   if (packOpen) return packEl;
@@ -2526,8 +2527,53 @@ function padFocusMove(c, dir) {
 function padActivate() {
   const e = TV.focus;
   if (!e || !document.body.contains(e)) return;
-  if (e.tagName === 'INPUT') { e.focus(); return; }
+  if (e.tagName === 'INPUT') { openOsk(e); return; }
   e.click();
+}
+/* ---------- Teclado en pantalla (para escribir con el control) ---------- */
+const oskEl = document.createElement('div');
+oskEl.id = 'osk';
+oskEl.innerHTML = '<div class="obox"><div class="otxt"></div><div class="okeys"></div></div>';
+document.body.appendChild(oskEl);
+let oskTarget = null, oskShift = true;
+function oskRender() {
+  const t = oskEl.querySelector('.otxt'); t.textContent = (oskTarget ? oskTarget.value : '') + '\u2502';
+  oskEl.querySelectorAll('.okeys button[data-c]').forEach((b) => { const c = b.dataset.c; if (/[a-z]/i.test(c)) b.textContent = oskShift ? c.toUpperCase() : c.toLowerCase(); });
+}
+function oskType(c) {
+  if (!oskTarget) return;
+  const max = oskTarget.maxLength > 0 ? oskTarget.maxLength : 14;
+  if (oskTarget.value.length >= max) return;
+  oskTarget.value += /[a-z]/i.test(c) ? (oskShift ? c.toUpperCase() : c.toLowerCase()) : c;
+  oskTarget.classList.remove('bad');
+  if (oskShift && oskTarget.value.length === 1) oskShift = false;
+  oskRender();
+}
+{
+  const keys = oskEl.querySelector('.okeys');
+  const mk = (label, fn, cls, c) => { const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; if (c) b.dataset.c = c; b.addEventListener('click', (e) => { e.stopPropagation(); fn(); }); return b; };
+  for (const row of ['1234567890', 'qwertyuiop', 'asdfghjkl\u00f1', 'zxcvbnm']) {
+    const r = document.createElement('div'); r.className = 'orow';
+    for (const c of row) r.appendChild(mk(c, () => oskType(c), '', c));
+    keys.appendChild(r);
+  }
+  const r = document.createElement('div'); r.className = 'orow';
+  r.append(mk('Aa', () => { oskShift = !oskShift; oskRender(); }, 'wide'), mk('Espacio', () => oskType(' '), 'wide'), mk('\u232b Borrar', () => { if (oskTarget) { oskTarget.value = oskTarget.value.slice(0, -1); oskRender(); } }, 'wide'), mk('\u2714 Listo', () => oskClose(), 'wide ok'));
+  keys.appendChild(r);
+}
+function openOsk(inp) {
+  oskTarget = inp; oskShift = !inp.value;
+  oskEl.style.display = 'flex'; oskRender();
+  TV.focus = null;
+}
+function oskClose() {
+  oskEl.style.display = 'none';
+  const t = oskTarget; oskTarget = null; TV.focus = null;
+  if (t) {
+    t.classList.remove('bad');
+    const ok = t.closest('.ucard') && t.closest('.ucard').querySelector('.btns .act');
+    if (ok && t.value) { TV.focus = ok; ok.classList.add('padfocus'); }
+  }
 }
 function updatePad(dt) {
   const g = getPad();
@@ -2564,6 +2610,7 @@ function updatePad(dt) {
       if (cont === packEl) setPack(false);
       else if (cont === mapEl) setMap(false);
       else if (cont === mpPanel) document.getElementById('mpClose').click();
+      else if (cont === oskEl) oskClose();
     }
   } else {
     TV.dirPrev = ''; TV.rep = 0;
@@ -3302,7 +3349,7 @@ function renderProfiles() {
       });
       const ok = () => {
         const name = inp.value.trim().slice(0, 14);
-        if (!name) { inp.classList.add('bad'); inp.focus(); return; }
+        if (!name) { inp.classList.add('bad'); if (TV.on) openOsk(inp); else inp.focus(); return; }
         if (isEdit) {
           u.name = name; u.skin = skinSel; u.updated = Date.now();
           saveUsers();
@@ -3350,7 +3397,7 @@ function renderProfiles() {
     cardsEl.appendChild(card);
   });
   noteEl.textContent = storageOk ? 'Tu progreso se guarda solo en este dispositivo.' : 'Este navegador no permite guardar: el progreso se perderá al cerrar la página.';
-  if (focusInput) setTimeout(() => focusInput.focus(), 30);
+  if (focusInput) setTimeout(() => { if (TV.on) { if (!focusInput.value) openOsk(focusInput); } else focusInput.focus(); }, 30);
 }
 document.getElementById('goSpawn').addEventListener('click', (e) => {
   e.stopPropagation();
